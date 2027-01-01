@@ -44,6 +44,10 @@ Elle suit la discussion : pendant 3 minutes après sa réponse, inutile de redir
 
 Un nouveau membre ne voit que l'accueil. Quand il accepte le code de conduite, les autres salons s'ouvrent et Rose lui envoie un message de bienvenue en privé. Ce message est annoncé au-dessus du bouton « J'accepte », car Discord interdit aux bots d'écrire à quelqu'un sans son accord.
 
+<p align="center">
+  <img src="images/accueil.png" width="420" alt="Le message de Rose dans le salon des règles : le code de conduite, puis le bouton J'accepte">
+</p>
+
 Chaque décision de l'équipe est notée dans le salon privé `journal`, avec son auteur et sa raison. Le spam et les mentions en masse sont bloqués par Discord lui-même, même quand Rose est éteinte.
 
 ## Mettre Rose en route
