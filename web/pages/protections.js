@@ -90,6 +90,7 @@ export async function protections() {
       partie(
         'Filtres',
         'Discord bloque ces messages avant que quelqu’un les voie, même quand je suis éteinte.',
+        ...autresFiltres(recu.autres),
         regle(filtre('invitations'), 'Bloquer les invitations vers d’autres serveurs.'),
         regle(filtre('mentions'), 'Bloquer les messages qui mentionnent trop de monde.'),
         regle(filtre('spam'), 'Bloquer ce que Discord reconnaît comme du spam.'),
@@ -106,6 +107,13 @@ export async function protections() {
     contenu,
     barre,
   ];
+}
+
+/** Ceux que l'équipe a créés dans Discord : sans cette phrase, « Bloquer les invitations » éteint tromperait. @param {string[]} noms */
+function autresFiltres(noms) {
+  if (!noms.length) return [];
+  const liste = new Intl.ListFormat('fr').format(noms.map((nom) => `«\u00a0${nom}\u00a0»`));
+  return [el('p.note', {}, noms.length > 1 ? `Le serveur a déjà d’autres filtres actifs : ${liste}. Ils se règlent dans Discord.` : `Le serveur a déjà un autre filtre actif : ${liste}. Il se règle dans Discord.`)];
 }
 
 /** @param {string[]} depart @param {(mots: string[]) => void} change */

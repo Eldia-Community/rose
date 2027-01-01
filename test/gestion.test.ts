@@ -273,12 +273,16 @@ test('les messages supprimés ou modifiés : seulement si l’équipe le demande
 
 test('les mots interdits et les invitations : des règles de Discord, actives même sans Rose', async () => {
   assert.deepEqual(nettoyerMots([' Arnaque ', 'arnaque', '*', '', 'x'.repeat(61), 'fausse  offre', 'casin*']), ['arnaque', 'fausse offre', 'casin*']);
+  // Une règle que l'équipe a créée elle-même : Rose la montre et n'y touche pas.
+  const ailleurs = { id: identifiant(), guild_id: faux.guilde, creator_id: qui.chef, name: 'Block invite links', event_type: 1, trigger_type: 1, trigger_metadata: { regex_patterns: ['discord'] }, actions: [{ type: 1, metadata: {} }], enabled: true, exempt_roles: [], exempt_channels: [] };
+  const avant = structuredClone(ailleurs);
+  faux.protections.push(ailleurs);
   const depart = await lireFiltres(serveur);
-  assert.deepEqual(depart, { spam: true, mentions: true, invitations: false, mots: [] });
+  assert.deepEqual(depart, { filtres: { spam: true, mentions: true, invitations: false, mots: [] }, autres: ['Block invite links'] });
 
   faux.invitations = [{ code: 'ryB8wzGAtc', type: 0, guild: { id: faux.guilde, name: 'Eldia Community' }, channel: { ...faux.salon('règles') } }];
   await appliquerFiltres(serveur, essai.memoire, { spam: false, mentions: true, invitations: true, mots: ['Arnaque'] }, 'essai');
-  assert.deepEqual(await lireFiltres(serveur), { spam: false, mentions: true, invitations: true, mots: ['arnaque'] });
+  assert.deepEqual(await lireFiltres(serveur), { filtres: { spam: false, mentions: true, invitations: true, mots: ['arnaque'] }, autres: ['Block invite links'] });
   const regle = (nom: string) => faux.protections.find((r) => r.name.startsWith(nom))!;
   assert.deepEqual(regle('Eldia : mots').trigger_metadata.keyword_filter, ['arnaque']);
   assert.deepEqual(regle('Eldia : mots').exempt_roles.length, 2, 'l’équipe n’est pas bloquée');
@@ -286,9 +290,10 @@ test('les mots interdits et les invitations : des règles de Discord, actives m�
 
   // Modifier ne crée pas de doublon, et vider retire la règle.
   await appliquerFiltres(serveur, essai.memoire, { spam: true, mentions: true, invitations: false, mots: ['arnaque', 'casin*'] }, 'essai');
-  assert.equal(faux.protections.length, 3);
+  assert.equal(faux.protections.length, 4);
   await appliquerFiltres(serveur, essai.memoire, { spam: true, mentions: true, invitations: false, mots: [] }, 'essai');
-  assert.deepEqual(faux.protections.map((r) => r.trigger_type).sort(), [3, 5]);
+  assert.deepEqual(faux.protections.map((r) => r.trigger_type).sort(), [1, 3, 5]);
+  assert.deepEqual(ailleurs, avant);
   assert.deepEqual(await lireFiltres(serveur), depart);
 });
 

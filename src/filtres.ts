@@ -29,15 +29,22 @@ const ADRESSES = ['discord.gg/', 'discord.com/invite/', 'discordapp.com/invite/'
 const MOTS_MAX = 1000;
 const MOT_MAX = 60;
 
-export async function lireFiltres(serveur: Guild): Promise<Filtres> {
+/** Ce que Rose règle, et les noms des autres règles actives, qu'elle laisse telles quelles. */
+export async function lireFiltres(serveur: Guild): Promise<{ filtres: Filtres; autres: string[] }> {
   const regles = [...(await serveur.autoModerationRules.fetch()).values()];
   const allumee = (type: Type) => regles.some((r) => r.triggerType === type && r.enabled);
   const mots = nommee(serveur, regles, MOTS);
+  const invitations = nommee(serveur, regles, INVITATIONS);
   return {
-    spam: allumee(Type.Spam),
-    mentions: allumee(Type.MentionSpam),
-    invitations: !!nommee(serveur, regles, INVITATIONS)?.enabled,
-    mots: mots?.enabled ? [...mots.triggerMetadata.keywordFilter] : [],
+    filtres: {
+      spam: allumee(Type.Spam),
+      mentions: allumee(Type.MentionSpam),
+      invitations: !!invitations?.enabled,
+      mots: mots?.enabled ? [...mots.triggerMetadata.keywordFilter] : [],
+    },
+    autres: regles
+      .filter((r) => r.enabled && r !== mots && r !== invitations && r.triggerType !== Type.Spam && r.triggerType !== Type.MentionSpam)
+      .map((r) => r.name),
   };
 }
 

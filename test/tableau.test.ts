@@ -455,6 +455,38 @@ test('le journal et la vue d’ensemble : des noms, pas des codes', async () => 
   assert.equal(rose.causer, false);
 });
 
+test('l’aperçu dit quand Rose est placée trop bas, et seulement si cela la gêne', async () => {
+  const mod = await entrer(qui.mod);
+  const serveur = essai.rose.guilds.cache.first()!;
+  const ajouter = (nom: string, droits: bigint[] = []) => {
+    const r = faux.ajouterRole(nom, droits, { position: 99 });
+    (serveur.roles as unknown as { _add: (r: Json) => void })._add(r);
+    return r.id as string;
+  };
+  const alertes = async () => (await mod.lire('/apercu')).corps.alertes as string[];
+  const porter = async (personne: string, nom: string, id: string) => {
+    faux.donner(personne, nom);
+    await jusqua(() => serveur.members.cache.get(personne)?.roles.cache.has(id), `le rôle ${nom}`);
+  };
+  // Un rôle sans personne, ou porté par quelqu'un que personne ne peut modérer.
+  ajouter('Autre bot');
+  await porter(qui.chef, 'Fondation', ajouter('Fondation', [P.Administrator]));
+  assert.deepEqual(await alertes(), []);
+
+  await porter(qui.bora, 'Anciens', ajouter('Anciens'));
+  const membre = serveur.roles.cache.get(faux.role('Membre').id)!;
+  const place = membre.rawPosition;
+  membre.rawPosition = 99;
+  const vues = await alertes();
+  membre.rawPosition = place;
+  assert.equal(vues.length, 2);
+  assert.match(vues[0]!, /^Je ne peux plus donner Membre : mon rôle est placé trop bas\./);
+  assert.match(vues[1]!, /^Je ne peux pas modérer les personnes qui ont l'un de ces rôles : .*Anciens.*\. Ils sont au-dessus du mien\. .*glisser Rose plus haut\.$/);
+  assert.match((await alertes())[0]!, /^Je ne peux pas modérer les personnes qui ont le rôle Anciens : il est au-dessus du mien\./);
+  for (const nom of ['Fondation', 'Anciens']) faux.retirer(nom === 'Anciens' ? qui.bora : qui.chef, nom);
+  await jusqua(() => serveur.members.cache.get(qui.chef)?.roles.cache.size === 2, 'les rôles rendus');
+});
+
 test('trop de demandes : on attend', async () => {
   const mod = await entrer(qui.mod);
   const statuts = await Promise.all(Array.from({ length: 300 }, () => mod.lire('/moi').then((r) => r.statut)));

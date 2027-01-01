@@ -144,11 +144,19 @@ async function apercu({ serveur, membre, memoire, rose, cerveau }: Contexte) {
   };
 }
 
+const REMONTER = 'Dans Discord, page Rôles, faites glisser Rose plus haut.';
+
 /** Ce qui empêche Rose de bien travailler. */
 function alertes(serveur: Guild, memoire: Memoire): string[] {
   const { roles, categories, permissionsManquantes } = comparer(serveur, memoire);
-  const moi = serveur.members.me!;
-  const dessus = serveur.roles.cache.filter((r) => r.comparePositionTo(moi.roles.highest) > 0).map((r) => r.name);
+  const rang = serveur.members.me!.roles.highest;
+  // Les rôles des bots ne la gênent pas, et personne ne modère un administrateur, où que soit son rôle.
+  const intouchables = serveur.roles.cache
+    .filter((r) => r.comparePositionTo(rang) > 0 && r.members.some((m) => !m.user.bot && !m.permissions.has(P.Administrator)))
+    .map((r) => r.name);
+  const indonnables = roles.flatMap(({ plan, existant }) =>
+    existant && !existant.editable && (plan.cle === 'membre' || plan.menu) ? [existant.name] : [],
+  );
   const manque = [
     ...roles.filter((r) => !r.existant).map((r) => `le rôle ${r.plan.nom}`),
     ...categories.flatMap((c) => c.salons.filter((s) => !s.existant).map((s) => `#${s.plan.nom}`)),
@@ -156,8 +164,9 @@ function alertes(serveur: Guild, memoire: Memoire): string[] {
   const equipe = [role(serveur, memoire, 'responsable'), role(serveur, memoire, 'moderation')];
   return [
     permissionsManquantes ? 'Il me manque des permissions. La commande /modele installer, dans Discord, donne le lien pour me les rendre.' : '',
-    dessus.length
-      ? `Je ne peux ni donner ${dessus.length > 1 ? 'ces rôles' : 'ce rôle'}, ni modérer les personnes qui ${dessus.length > 1 ? 'les' : 'le'} portent : ${liste(dessus)}. Dans Discord, page Rôles, placez Rose au-dessus.`
+    indonnables.length ? `Je ne peux plus donner ${liste(indonnables)} : mon rôle est placé trop bas. ${REMONTER}` : '',
+    intouchables.length
+      ? `Je ne peux pas modérer les personnes qui ont ${intouchables.length > 1 ? `l'un de ces rôles : ${liste(intouchables)}. Ils sont` : `le rôle ${intouchables[0]} : il est`} au-dessus du mien. ${REMONTER}`
       : '',
     manque.length ? `Il manque ${liste(manque)}. Vous pouvez les recréer depuis la page Salons.` : '',
     equipe.every((r) => !r?.members.size) ? "Personne n'a le rôle Admin ni Modérateur : mes alertes ne préviennent personne." : '',
@@ -227,7 +236,7 @@ async function reglages(contexte: Contexte) {
   const existe = (cle: string) => plans.some((s) => s.plan.cle === cle && s.existant);
   return {
     reglages: memoire.lire(serveur.id).reglages,
-    filtres: await lireFiltres(serveur),
+    ...(await lireFiltres(serveur)),
     salons: salonsTexte(contexte),
     lieux: { arrivees: existe('arrivees'), journal: existe('journal'), moderation: existe('moderation'), contributions: existe('contributions') },
   };
@@ -460,7 +469,7 @@ async function ecrireFiltres(contexte: Contexte) {
   };
   await appliquerFiltres(serveur, memoire, voulus, couper(`${membre.user.username}, depuis le tableau de bord`, 512));
   await noter(contexte, 'Filtres modifiés', `spam, mentions, invitations et ${compte(voulus.mots.length, 'mot interdit').replace('mot interdits', 'mots interdits')}`);
-  return { message: 'C’est enregistré.', filtres: await lireFiltres(serveur) };
+  return { message: 'C’est enregistré.', filtres: (await lireFiltres(serveur)).filtres };
 }
 
 /** Rose n'écrit pas à la place de quelqu'un là où cette personne ne pourrait pas écrire. */
