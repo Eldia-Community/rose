@@ -36,4 +36,5 @@ jobs:
           docker run --rm rose || code=$?
           test "$code" -eq 78
       # Les pages du tableau de bord sont dans le conteneur : il les lit dès sa création.
-      - run: docker run --rm rose node --eval "import('./src/web/tableau.ts').then(({ Tableau }) => new Tableau({ adresse: 'http://localhost' }))"
+      - run: |
+          docker run --rm rose node --eval "import('./src/web/tableau.ts').then(({ Tableau }) => new Tableau({ adresse: 'http://localhost' }))"
