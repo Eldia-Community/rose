@@ -132,3 +132,7 @@ npm run types
 ```
 
 Les essais se font sur un faux Discord qui tourne en local : aucun jeton n'est nécessaire. Ajouter une blague ou une phrase que Rose ne comprend pas est une bonne première contribution. La marche à suivre est dans le [guide d'Eldia](https://github.com/Eldia-Community/.github/blob/main/CONTRIBUTING.md).
+
+## Licence
+
+Rose est publiée sous [licence MIT](LICENSE) : vous pouvez reprendre son code, même pour un autre serveur, en gardant la mention de son auteur.

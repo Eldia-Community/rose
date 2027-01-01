@@ -4,6 +4,7 @@
   "private": true,
   "description": "Rose, le bot Discord d'Eldia Community",
   "repository": "github:Eldia-Community/rose",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.18"
