@@ -4,6 +4,7 @@ import type { Cerveau } from '../cerveau.ts';
 import type { Memoire } from '../memoire.ts';
 import type { Tableau } from '../web/tableau.ts';
 import * as communaute from './communaute.ts';
+import * as github from './github.ts';
 import * as modele from './modele.ts';
 import * as moderation from './moderation.ts';
 import * as perso from './perso.ts';
@@ -24,6 +25,7 @@ const COMMANDES = new Map<string, (interaction: Interaction, outils: Outils) => 
   ['modele', (i, { memoire }) => modele.executer(i, memoire)],
   ['roles', (i, { memoire }) => communaute.executerRoles(i, memoire)],
   ['projet', (i, { memoire }) => communaute.executerProjet(i, memoire)],
+  ['github', (i, { memoire, tableau }) => github.executer(i, memoire, tableau)],
   ['annonce', (i) => communaute.executerAnnonce(i)],
   ['ticket', (i, { memoire }) => ticket.executer(i, memoire)],
   ['salon', (i, { memoire }) => salon.executer(i, memoire)],
@@ -35,6 +37,8 @@ const DEFINITIONS = [
   communaute.definitionAide,
   communaute.definitionProjet,
   communaute.definitionRoles,
+  github.definition,
+  github.definitionMenu,
   ticket.definition,
   communaute.definitionSignaler,
   tableauDeBord.definition,
@@ -55,5 +59,7 @@ export async function executerCommande(interaction: Interaction, outils: Outils)
 
 /** Dit à Discord quelles commandes proposer. À refaire quand l'équipe change les siennes. */
 export async function enregistrerCommandes(serveur: Guild, memoire: Memoire): Promise<void> {
-  await serveur.commands.set([...DEFINITIONS, ...perso.definitions(memoire.lire(serveur.id).commandes)]);
+  // Rose a pu apprendre depuis une commande du même nom : Discord refuserait toute la liste.
+  const siennes = memoire.lire(serveur.id).commandes.filter(({ nom }) => !NOMS.includes(nom));
+  await serveur.commands.set([...DEFINITIONS, ...perso.definitions(siennes)]);
 }

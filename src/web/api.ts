@@ -13,6 +13,7 @@ import {
   PermissionFlagsBits as P,
   type Role,
 } from 'discord.js';
+import type { Identite } from '../acces.ts';
 import { annoncer, salonOuvert } from '../annonces.ts';
 import type { Cerveau } from '../cerveau.ts';
 import { MAXIMUM, verifier as verifierCommandes } from '../commandes/perso.ts';
@@ -37,7 +38,6 @@ import {
 } from '../sanctions.ts';
 import { compte, couper, duree, estMasque, expliquer, journaliser, role, salon, siAbsent } from '../serveur.ts';
 import { derniersJours, premierJour } from '../statistiques.ts';
-import type { Identite } from './sessions.ts';
 
 export interface Reponse {
   statut?: number;
@@ -183,7 +183,7 @@ const donnable = (r: Role, auteur: GuildMember) =>
   r.editable && r.id !== r.guild.id && (auteur.id === r.guild.ownerId || r.comparePositionTo(auteur.roles.highest) < 0);
 
 async function membres({ serveur, membre: auteur, memoire }: Contexte) {
-  const { avertissements } = memoire.lire(serveur.id);
+  const { avertissements, github } = memoire.lire(serveur.id);
   const tous = await tousLesMembres(serveur);
   return {
     acces: role(serveur, memoire, 'membre')?.id ?? null,
@@ -202,6 +202,7 @@ async function membres({ serveur, membre: auteur, memoire }: Contexte) {
       roles: m.roles.cache.filter((r) => r.id !== serveur.id).map((r) => r.id),
       sourdine: m.isCommunicationDisabled() ? m.communicationDisabledUntil : null,
       avertissements: avertissements[m.id]?.length ?? 0,
+      github: github[m.id]?.nom ?? null,
       intouchable: m.id === serveur.ownerId || m.id === serveur.client.user.id || m.id === auteur.id,
     })),
   };

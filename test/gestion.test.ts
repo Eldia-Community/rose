@@ -178,6 +178,11 @@ test('les commandes de l’équipe : vérifiées, proposées, et sans notificati
   }
   assert.throws(() => verifier([site, site], []), /deux fois/);
   assert.throws(() => verifier('x', []), /illisible/);
+
+  // Une commande que Rose a apprise depuis ne bloque pas les autres : la sienne passe devant.
+  essai.memoire.modifier(faux.guilde, (d) => d.commandes.push({ ...commandes[0]!, nom: 'github' }));
+  await enregistrerCommandes(serveur, essai.memoire);
+  assert.deepEqual(faux.commandes.filter((c) => ['site', 'github'].includes(c.name)).map((c) => [c.name, c.options?.length ?? 0]).sort(), [['github', 1], ['site', 0]]);
 });
 
 /* ------------------------------------------------------------- Annonces */
@@ -303,7 +308,7 @@ test('les nouvelles de GitHub : rien la première fois, puis chaque chose une fo
   const evenement = (type: string, payload: Json, plus: Partial<Evenement> = {}): Evenement => ({
     id: identifiant(),
     type,
-    actor: { login: 'dev' },
+    actor: { id: 7, login: 'dev' },
     repo: { name: 'Eldia-Community/tokimi' },
     created_at: new Date().toISOString(),
     payload,
@@ -325,18 +330,21 @@ test('les nouvelles de GitHub : rien la première fois, puis chaque chose une fo
   assert.equal(faux.dans('contributions').length, deja, 'la première fois, Rose prend note');
 
   liste = [
-    evenement('PullRequestEvent', { action: 'closed', pull_request: { number: 8 } }),
+    evenement('PullRequestEvent', { action: 'closed', pull_request: { number: 8 } }, { actor: { id: 9, login: 'alice-dev' } }),
     evenement('PullRequestEvent', { action: 'opened', pull_request: { number: 7 } }, { created_at: new Date(Date.now() - 1000).toISOString() }),
     evenement('PushEvent', {}),
-    evenement('IssuesEvent', { action: 'opened', issue: { number: 2, title: 'Robot', html_url: 'https://github.com/x/2' } }, { actor: { login: 'dependabot[bot]' } }),
+    evenement('IssuesEvent', { action: 'opened', issue: { number: 2, title: 'Robot', html_url: 'https://github.com/x/2' } }, { actor: { id: 8, login: 'dependabot[bot]' } }),
     evenement('CreateEvent', { ref_type: 'repository' }, { created_at: new Date(Date.now() - 2 * 24 * 3600_000).toISOString() }),
     ...liste,
   ];
+  essai.memoire.modifier(faux.guilde, (d) => (d.github[qui.alice] = { id: 9, nom: 'ancien-nom' }));
   await publier();
   await publier();
   const cartes = faux.dans('contributions').slice(deja).map((m) => m.embeds[0]);
   assert.deepEqual(cartes.map((c) => c.author.name), ['tokimi · pull request à relire', 'tokimi · pull request acceptée']);
   assert.equal(cartes[0].title, 'Ajoute \\*le\\* lingala');
+  // Une personne qui a relié son compte est citée par son nom sur Discord.
+  assert.deepEqual(cartes.map((c) => c.description), ['Par [dev](https://github.com/dev)', `Par <@${qui.alice}>`]);
   regler((r) => (r.github.actif = false));
 });
 

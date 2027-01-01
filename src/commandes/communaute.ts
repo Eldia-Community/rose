@@ -24,6 +24,7 @@ import {
 import { menusRoles } from '../accueil.ts';
 import { aide } from '../aide.ts';
 import { annoncer } from '../annonces.ts';
+import { pageDe } from '../github.ts';
 import type { Memoire } from '../memoire.ts';
 import { ELDIA } from '../modele.ts';
 import { Refus } from '../sanctions.ts';
@@ -102,11 +103,12 @@ export async function executerProjet(
 
   await interaction.deferReply({ flags: Ephemeral });
   const fichier = capture && `capture.${IMAGES[typeDe(capture)]}`;
+  const github = memoire.lire(guild.id).github[member.id];
   const message = await realisations.send({
     embeds: [
       {
         color: ELDIA.couleur,
-        author: { name: member.displayName, icon_url: member.displayAvatarURL() },
+        author: { name: member.displayName, icon_url: member.displayAvatarURL(), url: github && pageDe(github.nom) },
         title: nom,
         url: adresse ?? undefined,
         description: options.getString('description', true),

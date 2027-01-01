@@ -32,8 +32,10 @@ Elle suit la discussion : pendant 3 minutes après sa réponse, inutile de redir
 | --- | --- | --- |
 | Tout le monde | `/projet` | Présenter un projet, avec un fil pour en discuter |
 | | `/roles` | Choisir ses domaines (Frontend, Mobile, Jeux vidéo…) et ses langages (Python, PHP…) |
+| | `/github` | Relier son compte GitHub, ou voir celui d'un membre |
 | | `/ticket` | Parler en privé avec l'équipe |
 | | `/aide` | Voir ce que Rose sait faire |
+| | « Profil GitHub » | Clic droit ou appui long sur une personne, puis Applications |
 | | « Signaler à l'équipe » | Clic droit ou appui long sur un message, puis Applications |
 | Modérateurs | `/tableau` | Ouvrir le tableau de bord |
 | | `/avertir`, `/avertissements` | Donner, voir ou retirer un avertissement |
@@ -53,6 +55,19 @@ Un nouveau membre ne voit que l'accueil. Quand il accepte le code de conduite, l
 </p>
 
 Chaque décision de l'équipe est notée dans le salon privé `journal`, avec son auteur et sa raison, même quand elle est prise sans passer par Rose.
+
+## Les comptes GitHub
+
+`/github` donne à chacun un lien personnel, valable 10 minutes. La personne confirme sur GitHub, et son profil est relié à son compte Discord. Les membres le voient avec `/github` ou par un clic droit sur son nom, et Rose la cite dans les nouvelles de GitHub.
+
+Rose lit seulement le profil public. Elle rend aussitôt son accès à GitHub, et ne garde que l'identifiant et le nom du compte. Le bouton « Délier mon compte » les efface.
+
+Pour l'activer, hébergez Rose, puis créez une [application GitHub](https://github.com/settings/apps/new) :
+
+1. Dans **Callback URL**, écrivez l'adresse du tableau de bord suivie de `/github/retour`.
+2. Décochez **Active** sous **Webhook**, et ne demandez aucune permission.
+3. Choisissez **Any account** : sinon, seuls les membres de votre organisation GitHub pourraient relier leur compte.
+4. Une fois l'application créée, copiez son **Client ID** dans `GITHUB_CLIENT_ID`. Cliquez sur **Generate a new client secret** et copiez le secret dans `GITHUB_CLIENT_SECRET`.
 
 ## Ce qu'elle surveille seule
 
@@ -78,7 +93,7 @@ Le spam reconnu par Discord, les mentions en masse, les mots interdits et les in
 Tapez `/tableau` dans Discord : Rose vous donne un lien personnel, qui marche une seule fois pendant 5 minutes. Vous restez ensuite connecté 7 jours, ou jusqu'au prochain redémarrage de Rose. On y trouve :
 
 - l'aperçu du serveur, et ce qui attend l'équipe ;
-- les membres : chercher quelqu'un, lire ses avertissements, agir, donner un rôle ;
+- les membres : chercher quelqu'un, voir son GitHub, lire ses avertissements, agir, donner un rôle ;
 - les annonces, à publier tout de suite, plus tard ou chaque semaine ;
 - les salons à fermer ou à ralentir ;
 - les commandes que l'équipe écrit elle-même, comme `/site` ;
@@ -157,7 +172,10 @@ Le dossier `donnees` contient :
 - les réglages, les commandes de l'équipe et les annonces programmées ;
 - l'emplacement des rôles et des salons, et les droits à rendre aux salons fermés ;
 - le nombre de messages par jour et par salon, d'arrivées et de départs, pendant 90 jours ;
-- la liste des personnes qui ont déclaré être majeures. Une personne qui quitte le serveur en est retirée, et un « Non merci » n'est jamais écrit.
+- l'identifiant et le nom du compte GitHub de chaque personne qui a relié le sien ;
+- la liste des personnes qui ont déclaré être majeures. Un « Non merci » n'est jamais écrit.
+
+Quand une personne quitte le serveur, Rose oublie son compte GitHub et la retire de cette liste.
 
 Pour changer de machine, copiez ce dossier. Sans lui, Rose retrouve seule ses rôles, ses salons et son message de règles, mais tout le reste est perdu.
 
@@ -173,6 +191,7 @@ Le texte des messages n'est jamais enregistré sur son disque. Pour suivre une d
 | [`src/conversation.ts`](src/conversation.ts) | suivre une discussion et répondre |
 | [`src/cerveau.ts`](src/cerveau.ts) | son caractère, et l'échange avec Gemini |
 | [`src/commandes/`](src/commandes) | les commandes |
+| [`src/liaison.ts`](src/liaison.ts) | relier un compte GitHub à un compte Discord |
 | [`src/garde.ts`](src/garde.ts) | le spam, les comptes piratés et les raids |
 | [`src/reglages.ts`](src/reglages.ts) | ce que l'équipe peut régler, et les valeurs d'origine |
 | [`src/web/`](src/web) | le serveur du tableau de bord : l'entrée, les droits et les actions |
@@ -187,7 +206,7 @@ npm test
 npm run types
 ```
 
-Les essais se font sur un faux Discord qui tourne en local : aucun jeton n'est nécessaire. Ajouter une blague ou une phrase que Rose ne comprend pas est une bonne première contribution. La marche à suivre est dans le [guide d'Eldia](https://github.com/Eldia-Community/.github/blob/main/CONTRIBUTING.md).
+Les essais se font sur un faux Discord et un faux GitHub qui tournent en local : aucun jeton n'est nécessaire. Ajouter une blague ou une phrase que Rose ne comprend pas est une bonne première contribution. La marche à suivre est dans le [guide d'Eldia](https://github.com/Eldia-Community/.github/blob/main/CONTRIBUTING.md).
 
 ## Licence
 

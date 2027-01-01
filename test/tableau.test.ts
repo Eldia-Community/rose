@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { PermissionFlagsBits as P } from 'discord.js';
-import { Sessions } from '../src/web/sessions.ts';
+import { Acces } from '../src/acces.ts';
 import { adressePublique, Tableau } from '../src/web/tableau.ts';
 import { type Essai, FauxDiscord, identifiant, installerPlan, type Json, jusqua, lancer } from './faux-discord.ts';
 
@@ -151,17 +151,17 @@ test('/tableau : un lien personnel, qui ne sert qu’une fois', async () => {
   }
 });
 
-test('les codes et les sessions finissent par expirer', (t) => {
+test('un accès finit par expirer, et ne se reprend pas', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
-  const sessions = new Sessions();
-  const identite = { serveur: '1', personne: '2' };
-  const tard = sessions.inviter(identite);
+  const acces = new Acces<string>(5 * 60_000);
+  const code = acces.ouvrir('alice');
+  assert.equal(acces.lire(code), 'alice');
+  assert.equal(acces.prendre(code), 'alice');
+  assert.equal(acces.prendre(code), null);
+  const tard = acces.ouvrir('bora');
   t.mock.timers.tick(5 * 60_000 + 1);
-  assert.equal(sessions.entrer(tard), null);
-  const session = sessions.entrer(sessions.inviter(identite))!;
-  assert.equal(sessions.lire(session)!.personne, '2');
-  t.mock.timers.tick(7 * 24 * 3600_000 + 1);
-  assert.equal(sessions.lire(session), null);
+  assert.equal(acces.lire(tard), null);
+  assert.equal(acces.prendre(tard), null);
 });
 
 test('une adresse publique : bouton dans Discord, cookie réservé à https', async () => {

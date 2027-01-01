@@ -404,6 +404,8 @@ async function informer(sujet: Exclude<Info, 'signaler'>, serveur: Guild, memoir
         '3. Faites un fork, créez une branche et envoyez votre pull request.',
         `Une traduction ou un bug bien décrit comptent autant que du code. [Le guide complet](<${ELDIA.guide}>).`,
       ].join('\n');
+    case 'github':
+      return "Dans un salon du serveur, tapez `/github` : vous reliez votre compte, et les autres peuvent voir votre profil. Pour voir celui d'un membre, ajoutez son nom après la commande.";
     case 'projets':
       return projets();
   }

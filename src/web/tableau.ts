@@ -8,11 +8,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync } from 'node:zlib';
-import type { Client } from 'discord.js';
+import type { Client, GuildMember } from 'discord.js';
+import { Acces, CINQ_MINUTES, type Identite, UNE_SEMAINE } from '../acces.ts';
 import type { Cerveau } from '../cerveau.ts';
+import { type Demande, DIX_MINUTES, type Liaison, relier } from '../liaison.ts';
 import type { Memoire } from '../memoire.ts';
+import { siAbsent } from '../serveur.ts';
 import { estEquipe, repondre, type Reponse } from './api.ts';
-import { type Identite, Sessions, UNE_SEMAINE } from './sessions.ts';
 
 export interface Options {
   memoire: Memoire;
@@ -21,6 +23,8 @@ export interface Options {
   adresse: string;
   /** Le « Client Secret » de l'application : il ajoute le bouton « Se connecter avec Discord ». */
   secret?: string | undefined;
+  /** L'application GitHub d'Eldia : elle permet à chacun de relier son compte. */
+  liaison?: Liaison | undefined;
   /** Seulement pour les essais. */
   discord?: { autoriser: string; api: string };
 }
@@ -80,13 +84,16 @@ function lirePages(): Map<string, Page> {
 
 const COOKIE = 'rose';
 const ETAT = 'rose-etat';
+const ETAT_GITHUB = 'rose-github';
 const CORPS_MAX = 64 * 1024;
 /** Par personne et par minute : bien plus que quelqu'un, bien moins qu'un robot. */
 const CADENCE = 240;
 
 export class Tableau {
   readonly #options: Options;
-  readonly #sessions = new Sessions();
+  /** On n'entre qu'avec un code, que Rose remet dans Discord à la personne qui le demande. */
+  readonly #codes = new Acces<Identite>(CINQ_MINUTES);
+  readonly #sessions = new Acces<Identite>(UNE_SEMAINE);
   readonly #pages = lirePages();
   readonly #cadences = new Map<string, { minute: number; nombre: number }>();
   #rose?: Client;
@@ -107,7 +114,18 @@ export class Tableau {
 
   /** Le lien personnel que donne /tableau. Le code est après le « # » : il n'apparaît dans aucun journal de serveur. */
   lien(qui: Identite): string {
-    return `${this.#options.adresse}/#code=${this.#sessions.inviter(qui)}`;
+    return `${this.#options.adresse}/#code=${this.#codes.ouvrir(qui)}`;
+  }
+
+  /** Vrai si chacun peut relier son compte GitHub. */
+  get relie(): boolean {
+    return this.ouvert && !!this.#options.liaison;
+  }
+
+  /** Le lien personnel que donne /github, ou null si on ne peut pas relier de compte. */
+  lienGithub(demande: Demande): string | null {
+    const { liaison, adresse } = this.#options;
+    return liaison && this.ouvert ? `${adresse}/#github=${liaison.inviter(demande)}` : null;
   }
 
   async ouvrir(rose: Client, port: number, hote: string): Promise<void> {
@@ -138,6 +156,7 @@ export class Tableau {
       if (url.pathname === '/etat') return envoyer(reponse, { corps: { ok: true, connectee: !!this.#rose?.isReady() } });
       if (url.pathname === '/connexion') return this.#versDiscord(reponse);
       if (url.pathname === '/retour') return await this.#deDiscord(requete, reponse, url.searchParams);
+      if (url.pathname === '/github/retour') return await this.#deGithub(requete, reponse, url.searchParams);
       const page = this.#pages.get(url.pathname);
       if (!page) return envoyer(reponse, { statut: 404, corps: { erreur: "Cette page n'existe pas." } });
       this.#page(requete, reponse, page);
@@ -179,17 +198,21 @@ export class Tableau {
     if (methode === 'GET' && chemin === '/acces') return envoyer(reponse, { corps: { discord: !!this.#options.secret } });
     if (methode === 'POST' && chemin === '/entrer') {
       const code = (corps as { code?: unknown } | undefined)?.code;
-      const ouverte = typeof code === 'string' ? this.#sessions.entrer(code) : null;
-      if (!ouverte) {
+      const arrivant = typeof code === 'string' ? this.#codes.prendre(code) : null;
+      if (!arrivant) {
         return envoyer(reponse, { statut: 401, corps: { erreur: 'Ce lien a déjà servi, ou il a expiré. Tapez /tableau dans Discord pour en avoir un autre.' } });
       }
-      this.#poser(reponse, COOKIE, ouverte, UNE_SEMAINE, 'Strict');
+      this.#poser(reponse, COOKIE, this.#sessions.ouvrir(arrivant), UNE_SEMAINE, 'Strict');
       return envoyer(reponse, { corps: {} });
     }
     if (methode === 'POST' && chemin === '/sortir') {
-      if (session) this.#sessions.sortir(session);
+      if (session) this.#sessions.prendre(session);
       this.#poser(reponse, COOKIE, '', 0, 'Strict');
       return envoyer(reponse, { corps: {} });
+    }
+
+    if (methode === 'POST' && (chemin === '/github' || chemin === '/github/partir')) {
+      return await this.#versGithub(reponse, (corps as { code?: unknown } | undefined)?.code, chemin === '/github/partir');
     }
 
     const qui = session ? this.#sessions.lire(session) : null;
@@ -284,6 +307,50 @@ export class Tableau {
       if (membre && estEquipe(membre)) return serveur.id;
     }
     return null;
+  }
+
+  /* -------------------------------------------------- Relier son GitHub */
+
+  /** La page du lien personnel : d'abord dire à qui il est, puis partir vers GitHub. */
+  async #versGithub(reponse: ServerResponse, code: unknown, partir: boolean): Promise<void> {
+    const { liaison } = this.#options;
+    const demande = typeof code === 'string' ? liaison?.lire(code) : null;
+    const membre = demande && (await this.#membre(demande));
+    const depart = membre && partir ? liaison?.partir(code as string) : null;
+    if (!membre || (partir && !depart)) {
+      return envoyer(reponse, { statut: 410, corps: { erreur: 'Ce lien a déjà servi, ou il a expiré. Tapez /github dans Discord pour en avoir un autre.' } });
+    }
+    if (!depart) {
+      return envoyer(reponse, { corps: { nom: membre.displayName, avatar: membre.displayAvatarURL({ size: 128 }), serveur: membre.guild.name } });
+    }
+    this.#poser(reponse, ETAT_GITHUB, depart.etat, DIX_MINUTES, 'Lax');
+    envoyer(reponse, { corps: { adresse: depart.adresse } });
+  }
+
+  async #deGithub(requete: IncomingMessage, reponse: ServerResponse, recu: URLSearchParams): Promise<void> {
+    const { liaison, memoire } = this.#options;
+    const etat = lireCookie(requete, ETAT_GITHUB);
+    this.#poser(reponse, ETAT_GITHUB, '', 0, 'Lax');
+    // Le départ et le retour se font dans le même navigateur : sinon, quelqu'un pourrait faire relier le compte GitHub d'une autre personne au sien.
+    const depart = etat && recu.get('state') === etat ? liaison?.revenir(etat) : null;
+    if (!liaison || !depart) return rediriger(reponse, '/#echec=navigateur');
+    const code = recu.get('code');
+    if (!code) return rediriger(reponse, `/#echec=${recu.get('error') === 'access_denied' ? 'annule' : 'github'}`);
+    const { demande, preuve } = depart;
+    try {
+      const compte = await liaison.identifier(code, preuve);
+      if (!(await this.#membre(demande))) return rediriger(reponse, '/#echec=parti');
+      relier(memoire, demande, compte);
+      demande.prevenir().catch((erreur: unknown) => console.error('Réponse à /github :', erreur));
+      rediriger(reponse, `/#relie=${compte.nom}`);
+    } catch (erreur) {
+      console.error('Compte GitHub :', erreur);
+      rediriger(reponse, '/#echec=github');
+    }
+  }
+
+  async #membre({ serveur, personne }: Identite): Promise<GuildMember | null> {
+    return (await this.#rose?.guilds.cache.get(serveur)?.members.fetch(personne).catch(siAbsent)) ?? null;
   }
 }
 

@@ -155,7 +155,7 @@ CE QUE TU NE FAIS PAS
 
 LE SERVEUR
 ${salons.join('\n')}
-Les commandes de tout le monde : /projet (présenter un projet), /roles (choisir ses domaines et ses langages), /ticket (parler en privé avec l'équipe), /aide.
+Les commandes de tout le monde : /projet (présenter un projet), /roles (choisir ses domaines et ses langages), /github (relier son compte GitHub, ou voir celui d'un membre), /ticket (parler en privé avec l'équipe), /aide.
 
 LE CODE DE CONDUITE
 ${REGLES.parties.flatMap((p) => p.lignes.map((l) => `- ${p.titre} : ${l}`)).join('\n')}

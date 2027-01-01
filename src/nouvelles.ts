@@ -3,6 +3,8 @@
  * nouveaux projets, publiés dans le salon « contributions » si l'équipe l'active.
  */
 import { type APIEmbed, escapeMarkdown, type Guild } from 'discord.js';
+import { type Demander, demanderAGithub, pageDe } from './github.ts';
+import { membreDe } from './liaison.ts';
 import type { Memoire } from './memoire.ts';
 import { ELDIA } from './modele.ts';
 import { couper, salon } from './serveur.ts';
@@ -11,7 +13,7 @@ import { couper, salon } from './serveur.ts';
 export interface Evenement {
   id: string;
   type: string;
-  actor: { login: string };
+  actor: { id: number; login: string };
   repo: { name: string };
   created_at: string;
   payload: {
@@ -22,18 +24,6 @@ export interface Evenement {
     release?: { name: string | null; tag_name: string; html_url: string };
   };
 }
-
-export type Demander = (chemin: string) => Promise<unknown>;
-
-/** Sans compte, GitHub accepte 60 questions par heure. */
-export const demanderAGithub: Demander = async (chemin) => {
-  const reponse = await fetch(`https://api.github.com${chemin}`, {
-    headers: { accept: 'application/vnd.github+json', 'user-agent': 'rose-bot' },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!reponse.ok) throw new Error(`GitHub a répondu ${reponse.status}`);
-  return reponse.json();
-};
 
 /** Au-delà, une nouvelle n'en est plus une : Rose était éteinte, ou GitHub en retard. */
 const PERIME = 24 * 3600_000;
@@ -54,8 +44,14 @@ export async function publierNouvelles(serveur: Guild, memoire: Memoire, demande
     .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   for (const evenement of neuves.slice(-5)) {
     const recit = await raconter(evenement, demander);
-    if (recit) await lieu.send({ embeds: [recit] });
+    if (recit) await lieu.send({ embeds: [{ ...recit, description: `Par ${auteur(evenement, serveur, memoire)}` }] });
   }
+}
+
+/** La personne sur ce serveur si elle a relié son compte, sinon son nom sur GitHub. */
+function auteur({ actor: { id, login } }: Evenement, serveur: Guild, memoire: Memoire): string {
+  const membre = membreDe(memoire, serveur.id, id);
+  return membre ? `<@${membre}>` : `[${escapeMarkdown(login)}](${pageDe(login)})`;
 }
 
 async function raconter({ type, actor, repo, payload }: Evenement, demander: Demander): Promise<APIEmbed | null> {
@@ -67,7 +63,6 @@ async function raconter({ type, actor, repo, payload }: Evenement, demander: Dem
     author: { name: couper(`${projet} · ${quoi}`, 256) },
     title: couper(escapeMarkdown(titre), 256),
     url,
-    footer: { text: `Par ${actor.login}` },
   });
 
   const { action, pull_request, issue, release } = payload;

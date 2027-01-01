@@ -33,6 +33,14 @@ export function remplir(noeud, ...enfants) {
   noeud.replaceChildren(...garder(enfants.flat()));
 }
 
+/** Une page sans menu : le portrait de Rose, et ce qu'elle dit. @param {...(Enfant | Enfant[])} contenu */
+export function pageSeule(...contenu) {
+  remplir(
+    document.body,
+    el('main.porte', {}, el('div.affiche', {}, el('img', { src: '/rose.svg', alt: '', width: 320, height: 320 })), el('div.entree', {}, ...contenu)),
+  );
+}
+
 /* -------------------------------------------------------------- Parler à Rose */
 
 /** Ce que Rose a refusé, avec sa phrase. */

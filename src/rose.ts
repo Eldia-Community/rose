@@ -23,6 +23,7 @@ import {
 import { accepterRegles, accueillir, choisirRoles } from './accueil.ts';
 import { publierDues } from './annonces.ts';
 import * as communaute from './commandes/communaute.ts';
+import * as github from './commandes/github.ts';
 import * as modele from './commandes/modele.ts';
 import { clore } from './commandes/ticket.ts';
 import { enregistrerCommandes, executerCommande, type Outils } from './commandes/toutes.ts';
@@ -30,6 +31,7 @@ import { confirmerAge, ecouter, oublierAge } from './conversation.ts';
 import { corriger, garder, surveillerArrivee } from './garde.ts';
 import { actualiserRegles } from './installation.ts';
 import { suivreEquipe, suivreMessage } from './journal.ts';
+import { delier } from './liaison.ts';
 import { tousLesMembres } from './membres.ts';
 import type { Memoire } from './memoire.ts';
 import { publierNouvelles } from './nouvelles.ts';
@@ -41,7 +43,7 @@ const LOGO = fileURLToPath(new URL('../images/rose.png', import.meta.url));
 /* -------------------------------------------------------------- Aiguillage */
 
 async function traiter(interaction: Interaction, outils: Outils): Promise<void> {
-  const { memoire, cerveau } = outils;
+  const { memoire, cerveau, tableau } = outils;
   // Ce bouton existe aussi en privé.
   if (interaction.isButton() && interaction.customId.startsWith('gemini:')) {
     const [, choix = '', personne = ''] = interaction.customId.split(':');
@@ -50,6 +52,7 @@ async function traiter(interaction: Interaction, outils: Outils): Promise<void> 
   if (!interaction.inCachedGuild()) return;
   if (interaction.isChatInputCommand()) return executerCommande(interaction, outils);
   if (interaction.isMessageContextMenuCommand()) return communaute.ouvrirSignalement(interaction);
+  if (interaction.isUserContextMenuCommand()) return github.executer(interaction, memoire, tableau);
 
   if (!interaction.isMessageComponent() && !interaction.isModalSubmit()) return;
   const [sujet, action = '', suite = ''] = interaction.customId.split(':');
@@ -59,13 +62,14 @@ async function traiter(interaction: Interaction, outils: Outils): Promise<void> 
   } else if (interaction.isStringSelectMenu()) {
     if (sujet === 'roles') return choisirRoles(interaction, memoire, action);
   } else if (interaction.isButton()) {
-    if (sujet === 'regles') return accepterRegles(interaction, memoire);
+    if (sujet === 'regles') return accepterRegles(interaction, memoire, tableau?.relie);
     if (sujet === 'modele') {
       return action === 'installer' ? modele.confirmer(interaction, memoire) : modele.annuler(interaction);
     }
     if (sujet === 'projet') return communaute.retirerProjet(interaction, memoire, action === 'retirer' ? suite : '');
     if (sujet === 'garde') return corriger(interaction, memoire, action, suite);
     if (sujet === 'ticket') return clore(interaction, memoire);
+    if (sujet === 'github') return github.oublier(interaction, memoire, tableau);
   }
 }
 
@@ -157,6 +161,7 @@ export function creerRose(outils: Outils, options: Partial<ClientOptions> = {}):
     if (membre.user.bot) return;
     compterUn(membre.guild.id, memoire, 'departs');
     oublierAge(membre.guild.id, memoire, membre.id);
+    delier(memoire, { serveur: membre.guild.id, personne: membre.id });
     surveiller(
       'Départ',
       journaliser(membre.guild, memoire, { description: `${membre} (${membre.user.username}) a quitté le serveur.` }),

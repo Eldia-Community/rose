@@ -1,7 +1,7 @@
 /** Reconnaître quand on parle à Rose, et de quoi. Rien ne sort d'ici : ce sont de simples comparaisons de mots. */
 
 /** Les sujets d'Eldia, qui ont une réponse exacte. */
-export type Info = 'signaler' | 'regles' | 'roles' | 'contribuer' | 'idee' | 'projets' | 'qui' | 'aide';
+export type Info = 'signaler' | 'regles' | 'roles' | 'contribuer' | 'idee' | 'github' | 'projets' | 'qui' | 'aide';
 /** Les petites phrases de tous les jours. */
 export type Causerie =
   | 'chut'
@@ -39,6 +39,11 @@ const INFOS: readonly (readonly [Info, string])[] = [
   ['roles', 'roles?|domaines?'],
   ['contribuer', 'contribu\\w*|participer|participe|pull requests?'],
   ['idee', 'idees?|proposer|besoin'],
+  // « Relier mon GitHub », « le GitHub de Bora ». Le mot seul, ou celui d'Eldia, parle des projets.
+  [
+    'github',
+    '(?:(?:de|re)?li(?:e|er|ez)|connect\\w*|associ\\w*)(?: \\w+){0,3} github|(?:mon|son|compte|profil)(?: \\w+)? github|github (?:d|de) (?!(?:l|la|notre|eldia|rose)\\b)\\w+',
+  ],
   ['projets', 'projets?|realisations?|github|depots?'],
   ['qui', 'qui es tu|qui etes vous|t es qui|tu es qui|vous etes qui|presente toi|presentez vous'],
   ['aide', 'aide\\w*|help|commandes?|(?:sais tu|tu sais|savez vous|vous savez) faire'],

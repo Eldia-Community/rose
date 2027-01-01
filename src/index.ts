@@ -1,6 +1,7 @@
 /** Démarrer Rose : npm start */
 import { DiscordAPIError } from 'discord.js';
 import { Cerveau } from './cerveau.ts';
+import { Liaison } from './liaison.ts';
 import { Memoire } from './memoire.ts';
 import { creerRose, preparerApplication } from './rose.ts';
 import { adressePublique, Tableau } from './web/tableau.ts';
@@ -34,7 +35,11 @@ const cerveau = cle ? new Cerveau(cle) : undefined;
 // Un hébergeur donne le port à écouter. Sur un PC, le tableau de bord ne s'ouvre que sur ce PC.
 const port = Number(process.env.PORT) || 8770;
 const adresse = adressePublique(process.env, port);
-const tableau = new Tableau({ memoire, cerveau, adresse, secret: process.env.DISCORD_CLIENT_SECRET?.trim() });
+const identifiant = process.env.GITHUB_CLIENT_ID?.trim();
+const secretGithub = process.env.GITHUB_CLIENT_SECRET?.trim();
+const liaison = identifiant && secretGithub ? new Liaison({ identifiant, secret: secretGithub, adresse }) : undefined;
+console.log(liaison ? 'Comptes GitHub : chacun peut relier le sien.' : 'Comptes GitHub : éteints, il manque l’application GitHub.');
+const tableau = new Tableau({ memoire, cerveau, adresse, secret: process.env.DISCORD_CLIENT_SECRET?.trim(), liaison });
 const rose = creerRose({ memoire, cerveau, tableau });
 try {
   await tableau.ouvrir(rose, port, process.env.PORT ? '0.0.0.0' : '127.0.0.1');

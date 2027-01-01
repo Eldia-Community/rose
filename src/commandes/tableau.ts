@@ -22,18 +22,15 @@ export async function executer(interaction: ChatInputCommandInteraction<'cached'
   }
   const lien = tableau.lien({ serveur: interaction.guild.id, personne: interaction.user.id });
   const consigne = 'Ce lien est à vous : il marche une seule fois, pendant 5 minutes. Ne le partagez pas.';
-  await interaction.reply(
-    tableau.local
-      ? // Discord refuse un bouton vers une adresse locale.
-        { content: `${consigne}\nIl ne s'ouvre que sur l'ordinateur qui me fait tourner.\n${lien}`, flags: MessageFlags.Ephemeral }
-      : {
-          content: consigne,
-          components: [
-            new ActionRowBuilder<ButtonBuilder>().addComponents(
-              new ButtonBuilder().setLabel('Ouvrir le tableau de bord').setStyle(ButtonStyle.Link).setURL(lien),
-            ),
-          ],
-          flags: MessageFlags.Ephemeral,
-        },
-  );
+  await interaction.reply({ ...avecLien(tableau, lien, 'Ouvrir le tableau de bord', consigne), flags: MessageFlags.Ephemeral });
+}
+
+/** Un texte, et un lien personnel vers les pages de Rose. */
+export function avecLien(tableau: Tableau, lien: string, nom: string, texte: string) {
+  // Discord refuse un bouton vers une adresse locale.
+  if (tableau.local) {
+    return { content: `${texte}\nIl ne s'ouvre que sur l'ordinateur qui me fait tourner.\n${lien}`, components: [] };
+  }
+  const bouton = new ButtonBuilder().setLabel(nom).setStyle(ButtonStyle.Link).setURL(lien);
+  return { content: texte, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(bouton)] };
 }

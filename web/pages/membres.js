@@ -5,7 +5,7 @@ import { agir, compte, demander, el, jourEtHeure, leJour, nombre, remplir, simpl
 /**
  * @typedef {{ id: string, nom: string, couleur: string | null, donnable: boolean }} Role
  * @typedef {{ id: string, nom: string, pseudo: string, avatar: string, bot: boolean, arrivee: string, creation: string,
- *   roles: string[], sourdine: string | null, avertissements: number, intouchable: boolean }} Membre
+ *   roles: string[], sourdine: string | null, avertissements: number, github: string | null, intouchable: boolean }} Membre
  * @typedef {{ acces: string | null, roles: Role[], membres: Membre[] }} Donnees
  */
 
@@ -23,6 +23,7 @@ export async function membres(moi) {
     regles: ['N’ont pas accepté les règles', (m) => !m.bot && !!donnees.acces && !m.roles.includes(donnees.acces)],
     avertis: ['Ont un avertissement', (m) => m.avertissements > 0],
     muets: ['Ne peuvent pas écrire', (m) => !!m.sourdine],
+    github: ['Ont relié leur GitHub', (m) => !!m.github],
     bots: ['Bots', (m) => m.bot],
   };
   const demande = location.hash.split('/')[2] ?? '';
@@ -44,7 +45,7 @@ export async function membres(moi) {
     const voulu = simple(recherche.value.trim().replace(/^@/, ''));
     const garde = filtres[filtre.value]?.[1] ?? (() => true);
     const trouves = donnees.membres
-      .filter((m) => garde(m) && (simple(m.nom).includes(voulu) || simple(m.pseudo).includes(voulu) || m.id === voulu))
+      .filter((m) => garde(m) && ([m.nom, m.pseudo, m.github ?? ''].some((nom) => simple(nom).includes(voulu)) || m.id === voulu))
       .sort((a, b) => (ordre.value === 'nom' ? a.nom.localeCompare(b.nom, 'fr') : b.arrivee.localeCompare(a.arrivee)));
     if (!trouves.length) return remplir(liste, el('p.vide', {}, voulu ? 'Personne ne porte ce nom ici.' : 'Personne.'));
     const roles = new Map(donnees.roles.map((r) => [r.id, r]));
@@ -73,7 +74,7 @@ export async function membres(moi) {
                     'div',
                     {},
                     el('button.nom', { type: 'button', onclick: () => ouvrirFiche(m) }, m.nom),
-                    el('span.note', {}, [simple(m.pseudo) !== simple(m.nom) && m.pseudo, m.bot && 'bot', m.sourdine && 'ne peut pas écrire', m.avertissements > 0 && compte(m.avertissements, 'avertissement')].filter(Boolean).join(' · ')),
+                    el('span.note', {}, [simple(m.pseudo) !== simple(m.nom) && m.pseudo, m.github && `GitHub : ${m.github}`, m.bot && 'bot', m.sourdine && 'ne peut pas écrire', m.avertissements > 0 && compte(m.avertissements, 'avertissement')].filter(Boolean).join(' · ')),
                   ),
                 ),
               ),
@@ -209,6 +210,7 @@ async function fiche({ droits }, m, roles, { changer, apres }) {
       el('button.fermer', { type: 'button', 'aria-label': 'Fermer', onclick: fermer }, '×'),
       el('div.personne.grande', {}, el('img', { src: m.avatar, alt: '', width: 64, height: 64 }), el('div', {}, el('h2', { id: 'fiche-nom' }, m.nom), el('p.note', {}, `@${m.pseudo}`))),
       el('p', {}, `Sur le serveur depuis le ${leJour(m.arrivee)}. Compte Discord créé le ${leJour(m.creation)}.`),
+      m.github && el('p', {}, 'GitHub : ', el('a', { href: `https://github.com/${m.github}`, target: '_blank', rel: 'noreferrer' }, m.github)),
       m.sourdine && el('p.alerte', {}, `Ne peut pas écrire jusqu’au ${jourEtHeure(m.sourdine)}.`),
       mesRoles,
       avertissements,

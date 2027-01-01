@@ -9,6 +9,12 @@ export interface Avertissement {
   date: string;
 }
 
+/** L'identifiant d'un compte GitHub ne change jamais. Son nom, si. */
+export interface CompteGithub {
+  id: number;
+  nom: string;
+}
+
 /** Une commande écrite par l'équipe : /site, /horaires… */
 export interface CommandePerso {
   nom: string;
@@ -53,6 +59,8 @@ export interface Donnees {
   avertissements: Record<string, Avertissement[]>;
   /** Les personnes qui ont déclaré avoir 18 ans ou plus. Un « non » n'est jamais écrit. */
   majeurs: string[];
+  /** Par personne, le compte GitHub qu'elle a relié elle-même. */
+  github: Record<string, CompteGithub>;
   reglages: Reglages;
   commandes: CommandePerso[];
   annonces: AnnonceProgrammee[];
@@ -87,6 +95,7 @@ export class Memoire {
         salons: {},
         avertissements: {},
         majeurs: [],
+        github: {},
         commandes: [],
         annonces: [],
         jours: {},

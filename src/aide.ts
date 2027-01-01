@@ -34,6 +34,7 @@ export function aide(droits: Readonly<PermissionsBitField>, libre: boolean, pers
         value: [
           '`/projet` : présenter un projet aux autres',
           '`/roles` : choisir ses domaines et ses langages',
+          '`/github` : relier son compte GitHub, ou voir celui d’un membre',
           "`/ticket` : parler en privé avec l'équipe",
           "**Signaler à l'équipe** : clic droit ou appui long sur un message, puis Applications",
           ...perso.map((c) => `\`/${c.nom}\` : ${c.description}`),

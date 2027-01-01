@@ -44,7 +44,8 @@ function lieux(serveur: Guild, memoire: Memoire, membre: string): Record<string,
 
 /* -------------------------------------------------------- Code de conduite */
 
-export async function accepterRegles(interaction: ButtonInteraction<'cached'>, memoire: Memoire): Promise<void> {
+/** `github` : chacun peut relier son compte, et Rose le dit aux nouveaux. */
+export async function accepterRegles(interaction: ButtonInteraction<'cached'>, memoire: Memoire, github = false): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const { guild, member } = interaction;
   const membre = role(guild, memoire, 'membre');
@@ -70,6 +71,7 @@ export async function accepterRegles(interaction: ButtonInteraction<'cached'>, m
       reduite ? 'Il vous en manque dans la liste ? Cliquez sur le nom du serveur, puis sur « Montrer tous les salons ».' : '',
       general && nouveau ? `Présentez-vous dans ${general} si vous le voulez.` : '',
       enPrive ? 'Je vous ai aussi écrit en privé.' : '',
+      github && nouveau ? 'Vous avez un compte GitHub ? Reliez-le avec `/github`.' : '',
       menus.length ? 'Choisissez vos domaines et vos langages, vous pourrez les changer avec `/roles` :' : '',
     ]
       .filter(Boolean)

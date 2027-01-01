@@ -337,6 +337,19 @@ export class FauxDiscord {
     return this.#agir(personne, 2, { id: definition.id, name: nom, type: 3, target_id: message.id, resolved: { messages: { [message.id]: message } } });
   }
 
+  async menuPersonne(personne: string, nom: string, cible: string): Promise<Reponse> {
+    const definition = this.commandes.find((c) => c.name === nom && c.type === 2);
+    assert.ok(definition, `menu inconnu : ${nom}`);
+    const { user, ...membre } = this.membres.get(cible)!;
+    return this.#agir(personne, 2, {
+      id: definition.id,
+      name: nom,
+      type: 2,
+      target_id: cible,
+      resolved: { users: { [cible]: user }, members: { [cible]: { ...membre, permissions: String(this.droitsServeur(cible)) } } },
+    });
+  }
+
   /** Clique sur un bouton, ou choisit dans une liste, du message donné. */
   async clic(personne: string, message: Json, action: string, choix?: string[]): Promise<Reponse> {
     const elements: Json[] = message.components.flatMap((l: Json) => l.components);
@@ -1131,6 +1144,7 @@ function verifierModal(modal: Json): void {
 
 function verifierCommandes(commandes: Json[]): void {
   assert.ok(commandes.length <= 100, 'plus de 100 commandes');
+  assert.equal(new Set(commandes.map((c) => `${c.type ?? 1} ${c.name}`)).size, commandes.length, 'deux commandes du même nom');
   const options = (liste: Json[] = [], ou: string) => {
     assert.ok(liste.length <= 25, `plus de 25 options dans ${ou}`);
     let facultative = false;

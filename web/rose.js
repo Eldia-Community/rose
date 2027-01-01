@@ -1,6 +1,7 @@
 /** Le tableau de bord de Rose : entrer, puis passer d'une page à l'autre. */
 import { aEnregistrer, insister } from './formulaire.js';
-import { demander, dire, el, Erreur, remplir, surFermeture, taire } from './outils.js';
+import { liaison } from './liaison.js';
+import { demander, dire, el, Erreur, pageSeule, remplir, surFermeture, taire } from './outils.js';
 import { annonces } from './pages/annonces.js';
 import { apercu } from './pages/apercu.js';
 import { bienvenue } from './pages/bienvenue.js';
@@ -55,30 +56,24 @@ async function porte(raison) {
   // Un lien personnel ouvert dans cet onglet ne change que la fin de l'adresse.
   window.onhashchange = () => void entrer();
   const { discord } = await demander('GET', '/acces').catch(() => ({ discord: false }));
-  remplir(
-    document.body,
-    el(
-      'main.porte',
-      {},
-      el('div.affiche', {}, el('img', { src: '/rose.svg', alt: '', width: 320, height: 320 })),
-      el(
-        'div.entree',
-        {},
-        el('h1', {}, 'Bonjour, c’est Rose.'),
-        el('p', {}, 'Ici, l’équipe règle comment je tiens le serveur.'),
-        raison && el('p.alerte', { role: 'alert' }, raison),
-        discord && el('a.bouton.fort', { href: '/connexion' }, 'Se connecter avec Discord'),
-        el('p', {}, discord ? 'Ou tapez ' : 'Pour entrer, tapez ', el('code', {}, '/tableau'), ' dans Discord : je vous donne un lien à vous.'),
-      ),
-    ),
+  pageSeule(
+    el('h1', {}, 'Bonjour, c’est Rose.'),
+    el('p', {}, 'Ici, l’équipe règle comment je tiens le serveur.'),
+    raison && el('p.alerte', { role: 'alert' }, raison),
+    discord && el('a.bouton.fort', { href: '/connexion' }, 'Se connecter avec Discord'),
+    el('p', {}, discord ? 'Ou tapez ' : 'Pour entrer, tapez ', el('code', {}, '/tableau'), ' dans Discord : je vous donne un lien à vous.'),
   );
 }
 
 async function entrer() {
-  const [, quoi, valeur] = /^#(code|refus)=(.+)$/.exec(location.hash) ?? [];
+  const [, quoi, valeur = ''] = /^#(code|refus|github|relie|echec)=([\w-]+)$/.exec(location.hash) ?? [];
+  if (quoi === 'github' || quoi === 'relie' || quoi === 'echec') {
+    window.onhashchange = () => void entrer();
+    return liaison(quoi, valeur);
+  }
   // Le lien personnel ne sert qu'une fois : il n'a rien à faire dans l'historique.
   if (quoi) history.replaceState(null, '', '/');
-  if (quoi === 'refus') return porte(REFUS[valeur ?? ''] ?? REFUS.discord);
+  if (quoi === 'refus') return porte(REFUS[valeur] ?? REFUS.discord);
   try {
     if (quoi === 'code') await demander('POST', '/entrer', { code: valeur });
     ouvrir(await demander('GET', '/moi'));
@@ -158,7 +153,7 @@ function ouvrir(moi) {
   };
   window.onhashchange = () => {
     if (location.hash === ici) return;
-    if (location.hash.startsWith('#code=')) return void entrer();
+    if (/^#(code|github)=/.test(location.hash)) return void entrer();
     if (aEnregistrer()) {
       history.replaceState(null, '', ici || '#/apercu');
       return insister();
