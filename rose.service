@@ -1,0 +1,14 @@
+# Garder Rose allumée avec systemd. Installation : voir le README.
+[Unit]
+Description=Rose, le bot Discord d'Eldia
+
+[Service]
+WorkingDirectory=%h/Projets/rose
+ExecStart=/usr/bin/node --env-file-if-exists=.env src/index.ts
+Restart=always
+RestartSec=10
+# 78 : il manque le jeton, ou Discord le refuse. Insister n'y changerait rien.
+RestartPreventExitStatus=78
+
+[Install]
+WantedBy=default.target

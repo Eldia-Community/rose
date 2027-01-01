@@ -1,0 +1,25 @@
+{
+  "name": "rose",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rose, le bot Discord d'Eldia Community",
+  "repository": "github:Eldia-Community/rose",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.ts",
+    "test": "node --test --test-reporter=spec test/*.test.ts",
+    "types": "tsc --noEmit"
+  },
+  "dependencies": {
+    "discord.js": "^14.29.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "ws": "^8.23.4"
+  }
+}

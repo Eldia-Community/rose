@@ -1,0 +1,37 @@
+name: Essais
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # La plus ancienne version acceptée, et celle du conteneur.
+        node: ["22.18", "26"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run types
+      - run: npm test
+
+  conteneur:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag rose .
+      # Sans jeton, Rose explique ce qui manque et s'arrête avec le code 78 : elle démarre donc bien.
+      - run: |
+          code=0
+          docker run --rm rose || code=$?
+          test "$code" -eq 78
