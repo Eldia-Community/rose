@@ -23,9 +23,11 @@ import {
 } from 'discord.js';
 import { menusRoles } from '../accueil.ts';
 import { aide } from '../aide.ts';
+import { annoncer } from '../annonces.ts';
 import type { Memoire } from '../memoire.ts';
 import { ELDIA } from '../modele.ts';
-import { couper, role, salon, siAbsent } from '../serveur.ts';
+import { Refus } from '../sanctions.ts';
+import { alerter, couper, salon, siAbsent } from '../serveur.ts';
 
 const Ephemeral = MessageFlags.Ephemeral;
 
@@ -33,8 +35,16 @@ const Ephemeral = MessageFlags.Ephemeral;
 
 export const definitionAide = new SlashCommandBuilder().setName('aide').setDescription('Voir ce que Rose sait faire');
 
-export async function executerAide(interaction: ChatInputCommandInteraction<'cached'>, libre: boolean): Promise<void> {
-  await interaction.reply({ embeds: [aide(interaction.memberPermissions, libre)], flags: Ephemeral });
+export async function executerAide(
+  interaction: ChatInputCommandInteraction<'cached'>,
+  memoire: Memoire,
+  cerveau: boolean,
+): Promise<void> {
+  const { commandes, reglages } = memoire.lire(interaction.guild.id);
+  await interaction.reply({
+    embeds: [aide(interaction.memberPermissions, cerveau && reglages.causer.actif, commandes)],
+    flags: Ephemeral,
+  });
 }
 
 export const definitionRoles = new SlashCommandBuilder().setName('roles').setDescription('Choisir vos domaines et vos langages');
@@ -196,25 +206,18 @@ export async function publierAnnonce(
 ): Promise<void> {
   const { guild, member, fields } = interaction;
   await interaction.deferReply({ flags: Ephemeral });
-  const annonces = salon(guild, memoire, 'annonces');
-  if (!annonces) {
-    await interaction.editReply("Le salon des annonces n'existe pas, ou je ne peux pas y écrire.");
-    return;
+  try {
+    const { url } = await annoncer(guild, memoire, {
+      titre: fields.getTextInputValue('titre'),
+      texte: fields.getTextInputValue('texte'),
+      notifier: mode === 'notifier',
+      auteur: member.displayName,
+    });
+    await interaction.editReply(`Votre annonce est publiée : ${url}`);
+  } catch (erreur) {
+    if (!(erreur instanceof Refus)) throw erreur;
+    await interaction.editReply(erreur.message);
   }
-  const membre = mode === 'notifier' ? role(guild, memoire, 'membre') : undefined;
-  const message = await annonces.send({
-    content: membre?.toString(),
-    allowedMentions: { roles: membre ? [membre.id] : [] },
-    embeds: [
-      {
-        color: ELDIA.couleur,
-        title: fields.getTextInputValue('titre'),
-        description: fields.getTextInputValue('texte'),
-        footer: { text: `Annonce de ${member.displayName}` },
-      },
-    ],
-  });
-  await interaction.editReply(`Votre annonce est publiée : ${message.url}`);
 }
 
 /* ------------------------------------------------------------- Signalement */
@@ -276,23 +279,14 @@ export async function envoyerSignalement(
 ): Promise<void> {
   const { guild, user } = interaction;
   await interaction.deferReply({ flags: Ephemeral });
-  const moderation = salon(guild, memoire, 'moderation');
-  if (!moderation) {
-    await interaction.editReply("Je n'ai pas de salon privé pour prévenir l'équipe. Écrivez à un responsable en privé.");
-    return;
-  }
-
   let copie = copies.get(`${user.id}:${messageId}`);
   if (!copie) {
     const origine = guild.channels.cache.get(salonId);
     const message = origine?.isTextBased() ? await origine.messages.fetch(messageId).catch(() => null) : null;
     copie = message ? copier(message) : undefined;
   }
-  const equipe = role(guild, memoire, 'moderation');
   const raison = interaction.fields.getTextInputValue('raison');
-  await moderation.send({
-    content: equipe?.toString(),
-    allowedMentions: { roles: equipe ? [equipe.id] : [] },
+  const prevenue = await alerter(guild, memoire, {
     embeds: [
       {
         color: 0xc0392b,
@@ -309,5 +303,9 @@ export async function envoyerSignalement(
       },
     ],
   });
-  await interaction.editReply("Merci, l'équipe est prévenue.");
+  await interaction.editReply(
+    prevenue
+      ? "Merci, l'équipe est prévenue."
+      : "Je n'ai pas de salon privé pour prévenir l'équipe. Écrivez à un responsable en privé.",
+  );
 }

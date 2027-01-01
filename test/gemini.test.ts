@@ -1,7 +1,6 @@
 /** Ce qui part chez Gemini, l'âge, les quotas et les pannes. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { TextChannel } from 'discord.js';
 import { masquer, raccourcir } from '../src/cerveau.ts';
 import { Memoire } from '../src/memoire.ts';
 import { PAROLES } from '../src/paroles.ts';
@@ -207,24 +206,22 @@ test('« Non merci » : rien ne part chez Google, et Rose n’insiste pas avant 
 });
 
 test('la question a changé ou disparu avant le clic, ou Gemini est en panne', async () => {
-  await discuter(true, async (faux, _parler, { rose }) => {
+  await discuter(true, async (faux) => {
     const demander = async (nom: string) => {
       const personne = faux.ajouterMembre(nom, [faux.role('Membre').id]).user.id;
       const question = faux.ecrire(personne, 'général', 'Rose, explique les closures');
       return { question, demande: await reponseA(faux, question), accepter: (demande: Json) => faux.clic(personne, demande, 'gemini:oui') };
     };
-    const general = rose.guilds.cache.first()!.channels.cache.get(faux.salon('général').id) as TextChannel;
 
     // Ce qu'on raconte d'un problème avec quelqu'un ne part pas chez Google, même écrit après coup.
     const un = await demander('un');
-    faux.corriger(un.question, { content: 'Rose, un membre m’insulte tous les jours et je ne sais plus quoi faire' });
-    await jusqua(() => general.messages.cache.get(un.question.id)?.content.includes('insulte'), 'la modification');
+    // Modifiée sans que Rose l'apprenne, comme pendant une coupure.
+    un.question.content = 'Rose, un membre m’insulte tous les jours et je ne sais plus quoi faire';
     await un.accepter(un.demande);
     await jusqua(() => un.demande.content.includes("Signaler à l'équipe"), 'la réponse habituelle');
 
     const deux = await demander('deux');
-    faux.messages.set(general.id, faux.dans('général').filter((m) => m !== deux.question));
-    general.messages.cache.clear();
+    faux.messages.set(faux.salon('général').id, faux.dans('général').filter((m) => m !== deux.question));
     await deux.accepter(deux.demande);
     await jusqua(() => deux.demande.content.includes("n'est plus là"), 'la question disparue');
     assert.equal(google.recus.length, 0);

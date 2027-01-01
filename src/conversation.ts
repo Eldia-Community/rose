@@ -14,6 +14,7 @@ import {
 } from 'discord.js';
 import { aide } from './aide.ts';
 import type { Cerveau, Echange } from './cerveau.ts';
+import { estTicket } from './commandes/ticket.ts';
 import { acquiesce, comprendre, type Compris, estInfo, type Info, sansParole } from './ecoute.ts';
 import { depotsPublics } from './github.ts';
 import type { Memoire } from './memoire.ts';
@@ -96,7 +97,7 @@ function suivre(personne: string): Suivi {
 /* --------------------------------------------------------------- Écouter */
 
 export async function ecouter(message: Message, memoire: Memoire, cerveau?: Cerveau): Promise<void> {
-  if (message.author.bot || message.system) return;
+  if (message.author.bot || message.system || estTicket(message) || !permis(message, memoire)) return;
   const recu = recevoir(message);
   if (!recu) return;
   // Dès maintenant : la phrase suivante arrive souvent avant la réponse.
@@ -126,6 +127,14 @@ export async function ecouter(message: Message, memoire: Memoire, cerveau?: Cerv
   } finally {
     discussion.occupee = false;
   }
+}
+
+/** L'équipe choisit si Rose cause, et dans quels salons. */
+function permis(message: Message, memoire: Memoire): boolean {
+  if (!message.inGuild()) return true;
+  const { actif, salons } = memoire.lire(message.guild.id).reglages.causer;
+  const { channel } = message;
+  return actif && (!salons.length || salons.includes(channel.isThread() ? (channel.parentId ?? '') : channel.id));
 }
 
 /** Ce message est-il pour Rose ? */
@@ -339,12 +348,13 @@ export async function confirmerAge(
   if (serveur && !memoire.lire(serveur.id).majeurs.includes(personne)) {
     memoire.modifier(serveur.id, (d) => void d.majeurs.push(personne));
   }
-  const question = await message.fetchReference().catch(siAbsent);
+  // Redemandée à Discord : elle a pu être modifiée ou supprimée sans que Rose le sache.
+  const citee = message.reference?.messageId;
+  const question = citee && (await message.channel.messages.fetch({ message: citee, force: true }).catch(siAbsent));
   if (!question || !serveur) {
     await interaction.editReply("C'est noté. Votre question n'est plus là : reposez-la-moi.");
     return;
   }
-  // La question a pu être modifiée entre-temps : on la relit comme si elle venait d'arriver.
   await repondre({
     question,
     texte: question.content,
@@ -364,9 +374,9 @@ export function oublierAge(serveur: string, memoire: Memoire, personne: string):
 /* -------------------------------------------------- Les réponses exactes */
 
 const SIGNALER =
-  "Sur le message concerné : clic droit ou appui long, **Applications**, **Signaler à l'équipe**. Seule l'équipe le verra.";
+  "Sur le message concerné : clic droit ou appui long, **Applications**, **Signaler à l'équipe**. Pour en parler en privé avec l'équipe : `/ticket`, dans un salon du serveur.";
 const CONFIDENCE =
-  "Pour ça, l'équipe peut agir, pas moi : signalez un de ses messages, ou écrivez à un responsable en privé. Ce que vous m'en dites ne part pas chez Google.";
+  "Pour ça, l'équipe peut agir, pas moi : signalez un de ses messages, ou ouvrez un échange privé avec elle grâce à `/ticket`, dans un salon du serveur. Ce que vous m'en dites ne part pas chez Google.";
 
 async function informer(sujet: Exclude<Info, 'signaler'>, serveur: Guild, memoire: Memoire, libre: boolean): Promise<Contenu> {
   const lieu = (cle: Parameters<typeof salon>[2]) => salon(serveur, memoire, cle)?.toString();
@@ -376,7 +386,7 @@ async function informer(sujet: Exclude<Info, 'signaler'>, serveur: Guild, memoir
       return `Je suis Rose, le bot d'Eldia. J'accueille les nouveaux, je présente les projets, j'aide l'équipe à tenir le serveur, et j'aime bien causer. Mon code est ouvert : <${ELDIA.code}>`;
     case 'aide':
       // Dans un salon public, on ne montre que les commandes de tout le monde.
-      return { embeds: [aide(new PermissionsBitField(), libre)] };
+      return { embeds: [aide(new PermissionsBitField(), libre, memoire.lire(serveur.id).commandes)] };
     case 'regles':
       return `Le respect d'abord : on critique le code, jamais la personne, et toutes les questions sont permises. ${
         lieu('regles') ? `Le code de conduite est dans ${lieu('regles')}` : `Le code de conduite : <${ELDIA.conduite}>`

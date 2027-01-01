@@ -1,6 +1,7 @@
 /** Retrouver sur un serveur les rôles et les salons du plan, et écrire dans le journal. */
 import {
   type APIEmbed,
+  type BaseMessageOptions,
   ChannelFlags,
   ChannelType,
   DiscordAPIError,
@@ -54,7 +55,7 @@ export function trouverRole(serveur: Guild, memoire: Memoire, plan: RolePlan): R
 }
 
 /** Un salon que ni les visiteurs ni les membres ne voient. */
-function estReserve(serveur: Guild, memoire: Memoire, salon: GuildBasedChannel): boolean {
+export function estReserve(serveur: Guild, memoire: Memoire, salon: GuildBasedChannel): boolean {
   const membre = role(serveur, memoire, 'membre');
   return [serveur.roles.everyone, membre].every((r) => !r || !salon.permissionsFor(r).has(P.ViewChannel));
 }
@@ -145,10 +146,27 @@ export async function journaliser(serveur: Guild, memoire: Memoire, entree: APIE
   }
 }
 
+/** Prévient l'équipe dans son salon, avec une notification. Renvoie false si ce salon n'existe pas. */
+export async function alerter(
+  serveur: Guild,
+  memoire: Memoire,
+  message: Pick<BaseMessageOptions, 'embeds' | 'components'>,
+): Promise<boolean> {
+  const moderation = salon(serveur, memoire, 'moderation');
+  if (!moderation) return false;
+  const equipe = role(serveur, memoire, 'moderation');
+  await moderation.send({
+    ...message,
+    content: equipe?.toString(),
+    allowedMentions: { roles: equipe ? [equipe.id] : [] },
+  });
+  return true;
+}
+
 /** Pour un `.catch` : ce qui a été supprimé vaut null. Une panne, elle, reste une erreur. */
 export function siAbsent(erreur: unknown): null {
-  // 10007 : membre inconnu. 10008 : message inconnu. 10026 : bannissement inconnu.
-  if (erreur instanceof DiscordAPIError && [10007, 10008, 10026].includes(Number(erreur.code))) return null;
+  // 10003 : salon inconnu. 10007 : membre inconnu. 10008 : message inconnu. 10013 : compte inconnu. 10026 : bannissement inconnu.
+  if (erreur instanceof DiscordAPIError && [10003, 10007, 10008, 10013, 10026].includes(Number(erreur.code))) return null;
   throw erreur;
 }
 
@@ -164,6 +182,21 @@ export async function ecrireEnPrive(personne: GuildMember | User, texte: string)
 export function couper(texte: string, longueur: number): string {
   return texte.length <= longueur ? texte : `${texte.slice(0, longueur - 1)}…`;
 }
+
+/** « 1 heure », « 10 minutes », « 2 jours ». */
+export function duree(secondes: number): string {
+  for (const [taille, nom] of [
+    [86400, 'jour'],
+    [3600, 'heure'],
+    [60, 'minute'],
+  ] as const) {
+    if (secondes >= taille && secondes % taille === 0) return compte(secondes / taille, nom);
+  }
+  return compte(secondes, 'seconde');
+}
+
+/** « 1 message », « 3 messages ». */
+export const compte = (nombre: number, nom: string) => `${nombre} ${nom}${nombre > 1 ? 's' : ''}`;
 
 /** Dit en clair pourquoi Discord a refusé. */
 export function expliquer(erreur: unknown): string {

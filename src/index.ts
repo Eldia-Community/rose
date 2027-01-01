@@ -3,6 +3,7 @@ import { DiscordAPIError } from 'discord.js';
 import { Cerveau } from './cerveau.ts';
 import { Memoire } from './memoire.ts';
 import { creerRose, preparerApplication } from './rose.ts';
+import { adressePublique, Tableau } from './web/tableau.ts';
 
 /** Redémarrer n'y changera rien : le service s'arrête au lieu d'insister. */
 const CONFIGURATION = 78;
@@ -27,10 +28,27 @@ try {
 
 const cle = process.env.GEMINI_API_KEY?.trim();
 console.log(cle ? 'Conversation libre : active, avec Gemini.' : 'Conversation libre : éteinte, il n’y a pas de clé Gemini.');
-const rose = creerRose(new Memoire(process.env.ROSE_DONNEES ?? 'donnees'), cle ? new Cerveau(cle) : undefined);
+const memoire = new Memoire(process.env.ROSE_DONNEES ?? 'donnees');
+const cerveau = cle ? new Cerveau(cle) : undefined;
+
+// Un hébergeur donne le port à écouter. Sur un PC, le tableau de bord ne s'ouvre que sur ce PC.
+const port = Number(process.env.PORT) || 8770;
+const adresse = adressePublique(process.env, port);
+const tableau = new Tableau({ memoire, cerveau, adresse, secret: process.env.DISCORD_CLIENT_SECRET?.trim() });
+const rose = creerRose({ memoire, cerveau, tableau });
+try {
+  await tableau.ouvrir(rose, port, process.env.PORT ? '0.0.0.0' : '127.0.0.1');
+  console.log(`Tableau de bord : ${adresse}`);
+} catch (erreur) {
+  // Le serveur Discord passe avant : Rose travaille quand même.
+  console.error('Le tableau de bord ne s’ouvre pas :', erreur);
+}
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.once(signal, () => void rose.destroy().finally(() => process.exit(0)));
+  process.once(signal, () => {
+    memoire.vider();
+    void Promise.allSettled([rose.destroy(), tableau.fermer()]).finally(() => process.exit(0));
+  });
 }
 
 try {

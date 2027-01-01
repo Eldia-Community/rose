@@ -14,6 +14,10 @@ before(async () => {
   faux = new FauxDiscord();
   essai = await lancer(faux);
   await installerPlan(faux);
+  // Ici tout va trop vite pour des humains. La garde a ses propres essais.
+  essai.memoire.modifier(faux.guilde, ({ reglages }) => {
+    for (const cle of ['rafale', 'copies', 'raid'] as const) reglages[cle].actif = false;
+  });
   for (const nom of ['alice', 'bora', 'mod', 'mod2', 'chef'] as const) {
     qui[nom] = faux.arriver(nom).user.id;
     await faux.prochain('arrivées', Object.values(qui).filter(Boolean).length - 1);

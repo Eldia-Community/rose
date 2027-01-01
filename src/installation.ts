@@ -2,9 +2,6 @@
 import {
   ActionRowBuilder,
   type APIEmbed,
-  AutoModerationActionType,
-  AutoModerationRuleEventType,
-  AutoModerationRuleTriggerType,
   ButtonBuilder,
   ButtonStyle,
   type CategoryChannel,
@@ -17,14 +14,13 @@ import {
   PermissionFlagsBits as P,
   type Role,
 } from 'discord.js';
+import { proteger } from './filtres.ts';
 import type { Memoire } from './memoire.ts';
 import {
   CATEGORIES,
   type CategoriePlan,
   ELDIA,
   PERMISSIONS_ROSE,
-  PROTECTIONS,
-  type ProtectionPlan,
   REGLES,
   ROLES,
   type RolePlan,
@@ -35,7 +31,6 @@ import {
   donneDuPouvoir,
   estMasque,
   expliquer,
-  role,
   salon,
   type SalonTexte,
   siAbsent,
@@ -194,7 +189,11 @@ export async function installer(serveur: Guild, memoire: Memoire, par: string): 
     return rapport;
   }
 
-  await proteger(serveur, memoire, rapport, raison);
+  try {
+    rapport.protections = await proteger(serveur, memoire, raison);
+  } catch (erreur) {
+    rapport.remarques.push(`Les protections anti-spam ne sont pas toutes en place : ${expliquer(erreur)}.`);
+  }
   await publierRegles(serveur, memoire, rapport);
   rapport.remarques.push(...verifierRoles(serveur, memoire));
   return rapport;
@@ -220,42 +219,6 @@ function verifierRoles(serveur: Guild, memoire: Memoire): string[] {
   return remarques;
 }
 
-/** Discord n'accepte qu'une règle de chaque type : on garde celle qui existe. */
-async function proteger(serveur: Guild, memoire: Memoire, rapport: Rapport, raison: string): Promise<void> {
-  try {
-    const presentes = await serveur.autoModerationRules.fetch();
-    const alertes = salon(serveur, memoire, 'moderation');
-    const exemptes = [role(serveur, memoire, 'responsable'), role(serveur, memoire, 'moderation')].filter(
-      (r) => r !== undefined,
-    );
-    for (const plan of PROTECTIONS) {
-      if (presentes.some((regle) => regle.triggerType === plan.type)) continue;
-      await serveur.autoModerationRules.create({
-        name: plan.nom,
-        eventType: AutoModerationRuleEventType.MessageSend,
-        triggerType: plan.type,
-        triggerMetadata: declencheur(plan),
-        actions: [
-          { type: AutoModerationActionType.BlockMessage, metadata: { customMessage: plan.message } },
-          ...(alertes ? [{ type: AutoModerationActionType.SendAlertMessage, metadata: { channel: alertes } }] : []),
-        ],
-        enabled: true,
-        exemptRoles: exemptes,
-        reason: raison,
-      });
-      rapport.protections++;
-    }
-  } catch (erreur) {
-    rapport.remarques.push(`Les protections anti-spam ne sont pas toutes en place : ${expliquer(erreur)}.`);
-  }
-}
-
-function declencheur(plan: ProtectionPlan) {
-  return plan.type === AutoModerationRuleTriggerType.MentionSpam
-    ? { mentionTotalLimit: plan.mentions, mentionRaidProtectionEnabled: true }
-    : undefined;
-}
-
 /** Publie le message des règles, ou met à jour celui que Rose a déjà publié. */
 async function publierRegles(serveur: Guild, memoire: Memoire, rapport: Rapport): Promise<void> {
   const regles = salon(serveur, memoire, 'regles');
@@ -265,7 +228,7 @@ async function publierRegles(serveur: Guild, memoire: Memoire, rapport: Rapport)
   }
   try {
     if (await actualiserRegles(serveur, memoire)) return;
-    const { id } = await regles.send({ embeds: [texteRegles()], components: [boutonRegles()] });
+    const { id } = await regles.send({ embeds: [texteRegles(annonce(serveur, memoire))], components: [boutonRegles()] });
     memoire.modifier(serveur.id, (d) => (d.messageRegles = id));
   } catch (erreur) {
     rapport.remarques.push(`Le message des règles n'est pas publié : ${expliquer(erreur)}.`);
@@ -280,7 +243,7 @@ export async function actualiserRegles(serveur: Guild, memoire: Memoire): Promis
   if (memoire.lire(serveur.id).messageRegles !== publie.id) {
     memoire.modifier(serveur.id, (d) => (d.messageRegles = publie.id));
   }
-  const texte = texteRegles();
+  const texte = texteRegles(annonce(serveur, memoire));
   if (resumer(publie.embeds[0]?.data) !== resumer(texte)) {
     await publie.edit({ embeds: [texte], components: [boutonRegles()] });
   }
@@ -296,6 +259,9 @@ async function reglesPubliees(regles: SalonTexte, memoire: Memoire): Promise<Mes
   return recents.find((m) => m.author.id === m.client.user.id && m.resolveComponent(ACCEPTER) !== null);
 }
 
+/** Discord demande l'accord de la personne avant un message privé : le texte au-dessus du bouton l'annonce. */
+const annonce = (serveur: Guild, memoire: Memoire) => memoire.lire(serveur.id).reglages.accueil.prive;
+
 const ACCEPTER = 'regles:accepter';
 
 const boutonRegles = () =>
@@ -303,7 +269,7 @@ const boutonRegles = () =>
     new ButtonBuilder().setCustomId(ACCEPTER).setLabel("J'accepte").setStyle(ButtonStyle.Success),
   );
 
-const texteRegles = (): APIEmbed => ({
+const texteRegles = (prive: boolean): APIEmbed => ({
   color: ELDIA.couleur,
   title: REGLES.titre,
   url: ELDIA.conduite,
@@ -315,7 +281,7 @@ const texteRegles = (): APIEmbed => ({
     })),
     {
       name: 'Pour entrer',
-      value: "Cliquez sur **J'accepte** : les autres salons s'ouvrent, et je vous envoie un message de bienvenue en privé.",
+      value: `Cliquez sur **J'accepte** : les autres salons s'ouvrent${prive ? ', et je vous envoie un message de bienvenue en privé' : ''}.`,
     },
   ],
 });

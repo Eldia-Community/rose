@@ -6,7 +6,8 @@
 
 <p align="center">
   Le bot Discord d'<a href="https://github.com/Eldia-Community">Eldia Community</a>.<br>
-  Elle accueille les nouveaux, présente les projets, aide l'équipe à modérer et cause avec tout le monde.
+  Elle accueille les nouveaux, garde le serveur, présente les projets et cause avec tout le monde.<br>
+  L'équipe la règle depuis un tableau de bord.
 </p>
 
 <p align="center">
@@ -31,14 +32,17 @@ Elle suit la discussion : pendant 3 minutes après sa réponse, inutile de redir
 | --- | --- | --- |
 | Tout le monde | `/projet` | Présenter un projet, avec un fil pour en discuter |
 | | `/roles` | Choisir ses domaines (Frontend, Mobile, Jeux vidéo…) et ses langages (Python, PHP…) |
+| | `/ticket` | Parler en privé avec l'équipe |
 | | `/aide` | Voir ce que Rose sait faire |
 | | « Signaler à l'équipe » | Clic droit ou appui long sur un message, puis Applications |
-| Modérateurs | `/avertir`, `/avertissements` | Donner, voir ou retirer un avertissement |
+| Modérateurs | `/tableau` | Ouvrir le tableau de bord |
+| | `/avertir`, `/avertissements` | Donner, voir ou retirer un avertissement |
 | | `/sourdine` | Empêcher un membre d'écrire, de 10 minutes à 1 semaine |
 | | `/expulser` | Faire sortir un membre, qui pourra revenir |
 | | `/nettoyer` | Supprimer les derniers messages d'un salon |
 | Admins | `/bannir`, `/debannir` | Empêcher une personne de revenir, ou lever l'interdiction |
 | | `/annonce` | Publier une annonce, avec ou sans notification |
+| | `/salon` | Fermer, rouvrir ou ralentir un salon |
 | | `/modele installer` | Créer les rôles et les salons qui manquent |
 | | `/modele lien` | Obtenir un lien qui crée un serveur identique |
 
@@ -48,7 +52,43 @@ Un nouveau membre ne voit que l'accueil. Quand il accepte le code de conduite, l
   <img src="images/accueil.png" width="420" alt="Le message de Rose dans le salon des règles : le code de conduite, puis le bouton J'accepte">
 </p>
 
-Chaque décision de l'équipe est notée dans le salon privé `journal`, avec son auteur et sa raison. Le spam et les mentions en masse sont bloqués par Discord lui-même, même quand Rose est éteinte.
+Chaque décision de l'équipe est notée dans le salon privé `journal`, avec son auteur et sa raison, même quand elle est prise sans passer par Rose.
+
+## Ce qu'elle surveille seule
+
+- **Le spam.** 7 messages en 7 secondes : Rose les efface et coupe la parole à la personne pendant 10 minutes.
+- **Les comptes piratés.** Le même message dans 3 salons en une minute : elle l'efface, coupe la parole pendant une heure et appelle l'équipe, qui peut annuler d'un clic.
+- **Les raids.** 10 arrivées en une minute : elle met les invitations en pause pendant une heure et appelle l'équipe.
+- **Les avertissements.** Au troisième, elle coupe la parole pendant 24 heures.
+- **Les comptes récents.** Un compte Discord de moins de 7 jours est noté dans le journal, sans être puni.
+
+Ces nombres se changent dans le tableau de bord, et chaque surveillance s'y éteint. L'équipe n'est jamais concernée. Rose ne prend seule que des mesures qui s'annulent : elle n'expulse après plusieurs avertissements que si l'équipe le demande.
+
+Le spam reconnu par Discord, les mentions en masse, les mots interdits et les invitations vers d'autres serveurs sont bloqués par Discord lui-même, même quand Rose est éteinte.
+
+## Le tableau de bord
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/tableau-sombre.png">
+    <img src="images/tableau-clair.png" width="760" alt="L'aperçu du tableau de bord : ce qui attend l'équipe, les chiffres de la semaine, les messages par jour et les derniers événements">
+  </picture>
+</p>
+
+Tapez `/tableau` dans Discord : Rose vous donne un lien personnel, qui marche une seule fois pendant 5 minutes. Vous restez ensuite connecté 7 jours, ou jusqu'au prochain redémarrage de Rose. On y trouve :
+
+- l'aperçu du serveur, et ce qui attend l'équipe ;
+- les membres : chercher quelqu'un, lire ses avertissements, agir, donner un rôle ;
+- les annonces, à publier tout de suite, plus tard ou chaque semaine ;
+- les salons à fermer ou à ralentir ;
+- les commandes que l'équipe écrit elle-même, comme `/site` ;
+- les messages de bienvenue, les protections, les salons où Rose cause, et les nouvelles de GitHub.
+
+Chacun n'y fait que ce que son rôle lui permet dans Discord. Retirer un rôle ferme l'accès aussitôt.
+
+Sur un PC, le tableau de bord ne s'ouvre que sur ce PC, à l'adresse <http://localhost:8770>. Pour que toute l'équipe y accède, hébergez Rose : elle utilise l'adresse que donne l'hébergeur, ou celle que vous écrivez dans `ROSE_ADRESSE`.
+
+Vous pouvez aussi ajouter un bouton « Se connecter avec Discord ». Sur la page **OAuth2** de l'application Discord, copiez le **Client Secret** dans `DISCORD_CLIENT_SECRET`, puis ajoutez dans **Redirects** l'adresse du tableau de bord suivie de `/retour`.
 
 ## Mettre Rose en route
 
@@ -76,14 +116,16 @@ Le jeton donne le contrôle de Rose : ne le publiez jamais, et n'utilisez pas ce
 
 ## La laisser allumée
 
-Rose ne répond que si la machine qui la fait tourner est allumée. Elle se contente de 100 Mo de mémoire et n'a besoin d'aucun port ouvert.
+Rose ne répond que si la machine qui la fait tourner est allumée. Elle se contente de 150 Mo de mémoire. Le port ne sert qu'au tableau de bord.
 
 **Dans un conteneur**, chez un hébergeur ou sur un serveur :
 
 ```sh
 docker build --tag rose .
-docker run --detach --restart unless-stopped --env-file .env --volume rose:/app/donnees rose
+docker run --detach --restart unless-stopped --env-file .env --volume rose:/app/donnees --publish 8770:8770 rose
 ```
+
+Choisissez un hébergeur qui laisse un programme tourner sans arrêt, et qui lui donne un disque à monter sur `/app/donnees`. Beaucoup d'offres gratuites endorment le programme quand personne ne visite sa page : Rose disparaîtrait de Discord. Mettez l'adresse en `https`, car on gère le serveur depuis cette page.
 
 **Sur un PC Linux**, [`rose.service`](rose.service) la lance à l'ouverture de la session et la relance après une coupure. Le fichier suppose que le projet est dans `~/Projets/rose`.
 
@@ -109,11 +151,17 @@ Créez la clé dans un projet Google à part : le quota gratuit est partagé ent
 
 ## Ce qu'elle garde
 
-Le dossier `donnees` contient les avertissements, l'emplacement des rôles et des salons, et la liste des personnes qui ont déclaré être majeures. Une personne qui quitte le serveur est retirée de cette liste, et un « Non merci » n'est jamais écrit.
+Le dossier `donnees` contient :
 
-Pour changer de machine, copiez ce dossier. Sans lui, Rose retrouve seule ses rôles, ses salons et son message de règles, mais les avertissements sont perdus et elle redemande l'âge.
+- les avertissements, et les tickets ouverts ;
+- les réglages, les commandes de l'équipe et les annonces programmées ;
+- l'emplacement des rôles et des salons, et les droits à rendre aux salons fermés ;
+- le nombre de messages par jour et par salon, d'arrivées et de départs, pendant 90 jours ;
+- la liste des personnes qui ont déclaré être majeures. Une personne qui quitte le serveur en est retirée, et un « Non merci » n'est jamais écrit.
 
-Les messages ne sont jamais enregistrés. Pour suivre une discussion, Rose garde les dix derniers échanges en mémoire, une heure au plus.
+Pour changer de machine, copiez ce dossier. Sans lui, Rose retrouve seule ses rôles, ses salons et son message de règles, mais tout le reste est perdu.
+
+Le texte des messages n'est jamais enregistré sur son disque. Pour suivre une discussion, Rose garde les dix derniers échanges en mémoire, une heure au plus. Si l'équipe l'active, et seulement dans ce cas, les messages supprimés ou modifiés sont recopiés dans le salon privé `journal` : prévenez alors les membres.
 
 ## Modifier Rose
 
@@ -125,6 +173,10 @@ Les messages ne sont jamais enregistrés. Pour suivre une discussion, Rose garde
 | [`src/conversation.ts`](src/conversation.ts) | suivre une discussion et répondre |
 | [`src/cerveau.ts`](src/cerveau.ts) | son caractère, et l'échange avec Gemini |
 | [`src/commandes/`](src/commandes) | les commandes |
+| [`src/garde.ts`](src/garde.ts) | le spam, les comptes piratés et les raids |
+| [`src/reglages.ts`](src/reglages.ts) | ce que l'équipe peut régler, et les valeurs d'origine |
+| [`src/web/`](src/web) | le serveur du tableau de bord : l'entrée, les droits et les actions |
+| [`web/`](web) | ses pages, en HTML, CSS et JavaScript, sans bibliothèque |
 
 Après un changement du plan, relancez Rose et tapez `/modele installer` : elle ajoute ce qui manque. Un rôle ou un salon qui existe déjà sous le même nom, avec ou sans émoji, est repris tel quel. Elle ne modifie et ne supprime jamais ce qui existe déjà, sauf son propre message de règles, qu'elle remet à jour à chaque démarrage si son texte a changé.
 
@@ -139,4 +191,4 @@ Les essais se font sur un faux Discord qui tourne en local : aucun jeton n'est n
 
 ## Licence
 
-Rose est publiée sous [licence MIT](LICENSE) : vous pouvez reprendre son code, même pour un autre serveur, en gardant la mention de son auteur.
+Rose est publiée sous [licence MIT](LICENSE) : vous pouvez reprendre son code, même pour un autre serveur, en gardant la mention de son auteur. La police du tableau de bord, [Rubik](https://github.com/googlefonts/rubik), a sa propre [licence OFL](web/police/OFL.txt).

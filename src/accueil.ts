@@ -12,20 +12,34 @@ import {
   type StringSelectMenuInteraction,
 } from 'discord.js';
 import type { Memoire } from './memoire.ts';
-import { MENUS, ROLES, type RolePlan } from './modele.ts';
-import { donneDuPouvoir, ecrireEnPrive, role, salon, trouverRole } from './serveur.ts';
+import { type CleSalon, MENUS, ROLES, type RolePlan } from './modele.ts';
+import { completer } from './reglages.ts';
+import { couper, donneDuPouvoir, ecrireEnPrive, role, salon, trouverRole } from './serveur.ts';
 
 export async function accueillir(membre: GuildMember, memoire: Memoire): Promise<void> {
-  if (membre.user.bot) return;
-  const arrivees = salon(membre.guild, memoire, 'arrivees');
+  const { guild: serveur, user } = membre;
+  const { accueil } = memoire.lire(serveur.id).reglages;
+  if (user.bot || !accueil.public) return;
+  const arrivees = salon(serveur, memoire, 'arrivees');
   if (!arrivees) return;
-  const regles = salon(membre.guild, memoire, 'regles');
   await arrivees.send({
-    content: regles
-      ? `Bienvenue ${membre} ! Lisez ${regles} et acceptez le code de conduite : les autres salons s'ouvriront.`
-      : `Bienvenue ${membre} !`,
+    content: couper(completer(accueil.message, lieux(serveur, memoire, `${membre}`)), 2000),
     allowedMentions: { users: [membre.id] },
   });
+}
+
+/** Ce que l'équipe peut glisser dans les messages d'accueil : {membre}, {serveur} et quelques salons. */
+function lieux(serveur: Guild, memoire: Memoire, membre: string): Record<string, string> {
+  const lieu = (cle: CleSalon, nom: string) => salon(serveur, memoire, cle)?.toString() ?? nom;
+  return {
+    membre,
+    serveur: escapeMarkdown(serveur.name),
+    regles: lieu('regles', 'les règles'),
+    general: lieu('general', 'le salon général'),
+    entraide: lieu('entraide', 'le salon entraide'),
+    realisations: lieu('realisations', 'le salon réalisations'),
+    annonces: lieu('annonces', 'le salon annonces'),
+  };
 }
 
 /* -------------------------------------------------------- Code de conduite */
@@ -45,7 +59,7 @@ export async function accepterRegles(interaction: ButtonInteraction<'cached'>, m
 
   const nouveau = !member.roles.cache.has(membre.id);
   if (nouveau) await member.roles.add(membre, 'Code de conduite accepté');
-  const enPrive = nouveau && (await ecrireEnPrive(member, bienvenue(member, memoire)));
+  const enPrive = nouveau && (await bienvenue(member, memoire));
   const general = salon(guild, memoire, 'general');
   const menus = menusRoles(guild, memoire, member.roles.cache);
   // Les questions d'accueil de Discord laissent à la personne une liste de salons réduite.
@@ -69,18 +83,12 @@ export async function accepterRegles(interaction: ButtonInteraction<'cached'>, m
  * sans son accord : il est annoncé au-dessus du bouton « J'accepte », et ne part
  * qu'après ce clic.
  */
-function bienvenue({ guild, displayName }: GuildMember, memoire: Memoire): string {
-  const lieu = (cle: 'general' | 'entraide', nom: string) => salon(guild, memoire, cle)?.toString() ?? nom;
-  return [
-    `Bienvenue chez ${escapeMarkdown(guild.name)}, ${escapeMarkdown(displayName)} ! C'est moi, Rose, le bot du serveur.`,
-    '',
-    'Pour bien commencer :',
-    `- dites bonjour dans ${lieu('general', 'le salon général')} ;`,
-    `- un blocage dans votre code ? Il y a du monde dans ${lieu('entraide', 'le salon entraide')} ;`,
-    '- montrez ce que vous construisez avec `/projet`, dans un salon du serveur.',
-    '',
-    'Et pour causer, répondez-moi ici : pas besoin de dire mon nom.',
-  ].join('\n');
+async function bienvenue(membre: GuildMember, memoire: Memoire): Promise<boolean> {
+  const { guild: serveur, displayName } = membre;
+  const { accueil } = memoire.lire(serveur.id).reglages;
+  if (!accueil.prive) return false;
+  const texte = completer(accueil.messagePrive, lieux(serveur, memoire, escapeMarkdown(displayName)));
+  return ecrireEnPrive(membre, couper(texte, 2000));
 }
 
 /* ------------------------------------------------- Domaines et langages */

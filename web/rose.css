@@ -1,0 +1,1456 @@
+/* Le tableau de bord de Rose. Les couleurs viennent de son logo : le brun du fond, le blanc du cadre, les roses des pétales. */
+
+@font-face {
+  font-family: Rubik;
+  src: url('/police/rubik.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --brun: #3e2415;
+  --petale: #ebaaa3;
+  --coeur: #f8d6ca;
+
+  --fond: #ffffff;
+  --creux: #f8f2ef;
+  --filet: #eaded7;
+  --bord: #a58a78;
+  --encre: #3e2415;
+  --doux: #765c4b;
+  --lien: #8a4f35;
+  --fort: #3e2415;
+  --sur-fort: #ffffff;
+  --barre: #c2595a;
+  --trou: #fbe9e5;
+  --danger: #a3211b;
+  --danger-fond: #fdeeeb;
+  --ombre: 0 8px 30px rgb(62 36 21 / 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fond: #1d120b;
+    --creux: #2a1b12;
+    --filet: #412b1d;
+    --bord: #8d705d;
+    --encre: #f6e9e2;
+    --doux: #c2a898;
+    --lien: #ebaaa3;
+    --fort: #ebaaa3;
+    --sur-fort: #3e2415;
+    --barre: #cf7472;
+    --trou: #4a2b26;
+    --danger: #ff9d92;
+    --danger-fond: #4b1b16;
+    --ombre: 0 8px 30px rgb(0 0 0 / 0.5);
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--encre);
+  font: 400 1rem/1.5 Rubik, system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+strong,
+th {
+  font-weight: 600;
+}
+
+a {
+  color: var(--lien);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--creux);
+  font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--barre);
+  outline-offset: 2px;
+}
+
+main:focus {
+  outline: none;
+}
+
+.note {
+  color: var(--doux);
+  font-size: 0.875rem;
+}
+
+.cache {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.sauter {
+  position: absolute;
+  inset-block-start: -4rem;
+  inset-inline-start: 1rem;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  background: var(--fond);
+}
+
+.sauter:focus {
+  inset-block-start: 1rem;
+}
+
+.alerte {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: var(--danger-fond);
+  color: var(--danger);
+}
+
+.vide {
+  padding-block: 2rem;
+  color: var(--doux);
+}
+
+/* -------------------------------------------------- Boutons et champs */
+
+button,
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--encre);
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:hover,
+.bouton:hover {
+  background: var(--creux);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.fort,
+.fort:hover {
+  border-color: var(--fort);
+  background: var(--fort);
+  color: var(--sur-fort);
+}
+
+.grave,
+.grave:hover {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--fond);
+}
+
+.fort:hover,
+.grave:hover {
+  filter: brightness(1.15);
+}
+
+.discret {
+  min-height: 2rem;
+  padding: 0.25rem 0.625rem;
+  border-color: var(--filet);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.croix {
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+input,
+select,
+textarea {
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: var(--fond);
+  color: var(--encre);
+  font: inherit;
+}
+
+textarea {
+  display: block;
+  resize: vertical;
+  field-sizing: content;
+  min-height: calc(var(--lignes, 3) * 1.5em + 1rem + 2px);
+  max-height: 32rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--doux);
+  opacity: 1;
+}
+
+input:disabled,
+select:disabled {
+  opacity: 0.55;
+}
+
+.champ {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.champ > label,
+.interdits > label {
+  font-weight: 500;
+}
+
+.champ > :is(input, textarea, select) {
+  width: 100%;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--fort);
+}
+
+input[role='switch'] {
+  appearance: none;
+  position: relative;
+  width: 2.75rem;
+  height: 1.625rem;
+  padding: 0;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--bord);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+input[role='switch']::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--fond);
+  transition: translate 0.15s;
+}
+
+input[role='switch']:checked {
+  background: var(--fort);
+}
+
+input[role='switch']:checked::before {
+  translate: 1.125rem;
+}
+
+.interrupteur {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: fit-content;
+  cursor: pointer;
+}
+
+/* Une phrase à trous : les trous se lisent avec la phrase, et se voient. */
+.regle {
+  display: flex;
+  gap: 0.875rem;
+  padding-block: 0.25rem;
+}
+
+.regle > input {
+  margin-block-start: 0.1875rem;
+}
+
+.phrase {
+  max-width: 62ch;
+  font-size: 1.0625rem;
+  line-height: 2;
+}
+
+.regle .note {
+  margin-block-start: 0.125rem;
+}
+
+.eteinte .phrase {
+  color: var(--doux);
+}
+
+.trou {
+  min-height: 0;
+  padding: 0.1875rem 0.375rem;
+  border: 0;
+  border-radius: 6px 6px 0 0;
+  border-block-end: 2px solid var(--barre);
+  background: var(--trou);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+input.trou {
+  width: calc(var(--signes, 2) * 1ch + 1.25rem);
+  text-align: center;
+  appearance: textfield;
+}
+
+input.trou::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+input.trou:invalid {
+  background: var(--danger-fond);
+  color: var(--danger);
+}
+
+.choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choix label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem 0.375rem 0.625rem;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.choix label:has(:checked) {
+  border-color: var(--fort);
+  box-shadow: inset 0 0 0 1px var(--fort);
+}
+
+.cases {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.25rem 1rem;
+  margin-block-start: 1rem;
+}
+
+.cases label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+/* -------------------------------------------------------------- La porte */
+
+.porte {
+  display: grid;
+  grid-template-columns: minmax(18rem, 2fr) 3fr;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.affiche {
+  display: grid;
+  place-items: center;
+  background: var(--brun);
+}
+
+.affiche img {
+  width: min(70%, 22rem);
+  height: auto;
+}
+
+.entree {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1.25rem;
+  max-width: 36rem;
+  padding: 2rem clamp(1.5rem, 6vw, 5rem);
+  font-size: 1.125rem;
+}
+
+.entree h1 {
+  font-size: clamp(2.25rem, 5vw, 3.25rem);
+}
+
+/* --------------------------------------------------------------- Le rail */
+
+body:has(> .rail) {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.rail {
+  position: sticky;
+  inset-block-start: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding: 1.25rem 0.75rem;
+  overflow-y: auto;
+  background: var(--brun);
+  color: #fff;
+}
+
+.rail :focus-visible {
+  outline-color: var(--petale);
+}
+
+.marque {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-inline: 0.5rem;
+  border-radius: 8px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.marque > span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.marque strong {
+  font-size: 1.25rem;
+}
+
+.marque span span {
+  overflow: hidden;
+  color: #dcc3b5;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attend .marque img {
+  animation: tourner 1.6s linear 0.25s infinite;
+}
+
+@keyframes tourner {
+  to {
+    rotate: 1turn;
+  }
+}
+
+.rail nav {
+  display: grid;
+  gap: 1rem;
+  margin-block: 1.75rem auto;
+}
+
+.rail ul {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.rail nav a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  color: #f3e4dc;
+  text-decoration: none;
+}
+
+.rail nav a:hover {
+  background: rgb(255 255 255 / 0.09);
+}
+
+.rail nav a[aria-current] {
+  background: var(--coeur);
+  color: var(--brun);
+  font-weight: 600;
+}
+
+.moi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem;
+  margin-block-start: 1.5rem;
+  padding: 0.75rem 0.5rem 0;
+}
+
+.moi img {
+  border-radius: 50%;
+}
+
+.moi span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moi button {
+  grid-column: 1 / -1;
+  border-color: #8d705d;
+  color: #f3e4dc;
+  font-weight: 400;
+}
+
+.moi button:hover {
+  background: rgb(255 255 255 / 0.09);
+}
+
+/* --------------------------------------------------------------- Les pages */
+
+#page {
+  width: 100%;
+  max-width: 68rem;
+  padding: 3rem clamp(1.25rem, 4vw, 3.5rem) 6rem;
+}
+
+#page > * + * {
+  margin-block-start: 2rem;
+}
+
+#page > h1 + .chapo {
+  margin-block-start: 0.75rem;
+}
+
+.chapo {
+  max-width: 60ch;
+  color: var(--doux);
+}
+
+.entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+}
+
+section > h2,
+section > .entete {
+  margin-block-end: 1rem;
+}
+
+/* L'aperçu se lit comme un petit rapport : le texte d'abord, les chiffres en gras. */
+.recit {
+  max-width: 46ch;
+  color: var(--doux);
+  font-size: 1.375rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.recit strong {
+  color: var(--encre);
+}
+
+.avoir {
+  list-style: none;
+  border-block-start: 1px solid var(--filet);
+}
+
+.avoir li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 2rem;
+  padding-block: 0.875rem;
+  border-block-end: 1px solid var(--filet);
+}
+
+.avoir p {
+  flex: 1 1 24rem;
+  max-width: 70ch;
+}
+
+.partie {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 1.25rem 2.5rem;
+  padding-block: 2rem;
+  border-block-start: 1px solid var(--filet);
+}
+
+.intitule {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+}
+
+.contenu {
+  display: grid;
+  gap: 1rem;
+}
+
+form {
+  display: grid;
+  gap: 1.25rem;
+  justify-items: start;
+}
+
+form > .champ {
+  width: 100%;
+}
+
+.cote-a-cote {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1.5rem 2.5rem;
+  align-items: start;
+}
+
+.plus-tard {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+.outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.outils input {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
+.glisser {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-block-start: 0.75rem;
+}
+
+/* Un message de Rose, tel que Discord le montrera. */
+.vue {
+  position: sticky;
+  inset-block-start: 1.5rem;
+  padding: 1.25rem;
+  border-radius: 12px;
+  background: var(--creux);
+}
+
+.bulle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.bulle img {
+  border-radius: 50%;
+}
+
+.bulle .qui {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.bulle .texte {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.carte {
+  margin-block-start: 0.375rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 4px solid #94694d;
+  border-radius: 4px;
+  background: var(--fond);
+  overflow-wrap: anywhere;
+}
+
+.carte .texte {
+  margin-block-start: 0.375rem;
+}
+
+.carte .pied {
+  margin-block-start: 0.5rem;
+  color: var(--doux);
+  font-size: 0.8125rem;
+}
+
+.mention {
+  padding-inline: 0.15em;
+  border-radius: 4px;
+  background: var(--trou);
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------- Listes et tableaux */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.625rem 1rem 0.625rem 0;
+  border-block-end: 1px solid var(--filet);
+  text-align: start;
+  vertical-align: middle;
+}
+
+thead th {
+  color: var(--doux);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.chiffre {
+  text-align: end;
+  font-feature-settings: 'tnum';
+}
+
+.faits {
+  list-style: none;
+  border-block-start: 1px solid var(--filet);
+}
+
+.faits li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--filet);
+}
+
+.faits li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.faits button {
+  flex: none;
+}
+
+.personne {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.personne img {
+  flex: none;
+  border-radius: 50%;
+  background: var(--creux);
+}
+
+.personne > div {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.membres tbody tr {
+  position: relative;
+}
+
+.membres tbody tr:hover {
+  background: var(--creux);
+}
+
+.membres .date {
+  white-space: nowrap;
+}
+
+.membres td:first-child {
+  padding-inline-start: 0.5rem;
+}
+
+/* Toute la ligne ouvre la fiche, mais seul le nom est un bouton. */
+.nom:is(button) {
+  justify-content: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 500;
+  text-align: start;
+}
+
+.nom:is(button)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.nom:is(button):focus-visible {
+  outline: none;
+}
+
+.membres tr:has(.nom:focus-visible) {
+  outline: 2px solid var(--barre);
+  outline-offset: -2px;
+}
+
+.roles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.role {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--filet);
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.role::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: var(--teinte, var(--bord));
+}
+
+.salons tbody th {
+  padding-block: 2rem 0.5rem;
+}
+
+.salons tbody:first-of-type th {
+  padding-block-start: 1.25rem;
+}
+
+.salons .nom {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.salons td:last-child {
+  padding-inline-end: 0;
+  text-align: end;
+}
+
+.salons td:last-child button {
+  min-width: 6rem;
+}
+
+.etat {
+  margin-inline-start: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
+  background: var(--danger-fond);
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+div.alerte {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.mots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+}
+
+.mots li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  border-radius: 6px;
+  background: var(--trou);
+}
+
+.interdits {
+  display: grid;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+}
+
+.ajout {
+  display: flex;
+  gap: 0.5rem;
+  max-width: 26rem;
+}
+
+.ajout input {
+  flex: 1;
+  min-width: 0;
+}
+
+.commandes {
+  display: grid;
+  gap: 2rem;
+}
+
+fieldset {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  border: 0;
+}
+
+fieldset + fieldset {
+  padding-block-start: 2rem;
+  border-block-start: 1px solid var(--filet);
+}
+
+legend {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  margin-block-end: 1rem;
+  padding: 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+}
+
+legend input {
+  flex: 0 1 16rem;
+  min-width: 0;
+  font-weight: 600;
+}
+
+legend button {
+  margin-inline-start: auto;
+}
+
+/* ------------------------------------------------------------- Le journal */
+
+.journal {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.journal h3 {
+  color: var(--doux);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.journal h3::first-letter {
+  text-transform: uppercase;
+}
+
+.journal ol {
+  list-style: none;
+}
+
+.journal li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--filet);
+}
+
+.journal li > time {
+  color: var(--doux);
+  font-feature-settings: 'tnum';
+}
+
+.journal .titre {
+  font-weight: 500;
+}
+
+.journal .texte {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.journal dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  font-size: 0.9375rem;
+}
+
+.journal dl div {
+  display: flex;
+  gap: 0.375rem;
+  max-width: 100%;
+}
+
+.journal dt {
+  flex: none;
+  color: var(--doux);
+}
+
+.journal dt::after {
+  content: ' :';
+}
+
+.journal dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ------------------------------------------------------------ Le graphique */
+
+.graphique {
+  position: relative;
+  border-radius: 8px;
+}
+
+.graphique svg {
+  display: block;
+}
+
+.graphique text {
+  fill: var(--doux);
+  font-size: 0.75rem;
+  font-feature-settings: 'tnum';
+}
+
+.colonne {
+  fill: var(--barre);
+}
+
+.graphique:has(.actif) .colonne:not(.actif) {
+  opacity: 0.45;
+}
+
+.filet {
+  stroke: var(--filet);
+}
+
+.base {
+  stroke: var(--bord);
+}
+
+.info {
+  position: absolute;
+  inset-block-start: 0;
+  width: max-content;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--fond);
+  box-shadow: var(--ombre);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+details {
+  margin-block-start: 0.75rem;
+}
+
+summary {
+  width: fit-content;
+  color: var(--lien);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.defile {
+  max-height: 22rem;
+  margin-block-start: 0.5rem;
+  overflow: auto;
+}
+
+/* ---------------------------------------------------- La fiche d'un membre */
+
+.tiroir {
+  width: min(30rem, 100vw);
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: var(--fond);
+  color: var(--encre);
+  box-shadow: var(--ombre);
+}
+
+.tiroir::backdrop {
+  background: rgb(29 18 11 / 0.45);
+}
+
+.tiroir .dedans {
+  display: grid;
+  gap: 1.5rem;
+  padding: 1.75rem;
+}
+
+.tiroir .personne {
+  padding-inline-end: 2.5rem;
+}
+
+.tiroir section {
+  display: grid;
+  gap: 0.625rem;
+  justify-items: start;
+}
+
+.tiroir section:empty {
+  display: none;
+}
+
+.tiroir .faits {
+  width: 100%;
+  counter-reset: faits;
+}
+
+.tiroir .role {
+  padding-block: 0.25rem;
+}
+
+.fermer {
+  position: absolute;
+  inset: 1.25rem 1.25rem auto auto;
+  width: 2.5rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.5rem;
+}
+
+.agir {
+  gap: 1rem;
+  padding-block-start: 1.5rem;
+  border-block-start: 1px solid var(--filet);
+}
+
+/* ------------------------------------------------ Enregistrer, et la voix */
+
+.barre {
+  position: fixed;
+  inset: auto 0 0 15rem;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin: 0 !important;
+  padding: 0.875rem clamp(1.25rem, 4vw, 3.5rem);
+  background: var(--brun);
+  color: #fff;
+  visibility: hidden;
+  translate: 0 100%;
+  transition:
+    translate 0.2s,
+    visibility 0.2s;
+}
+
+.barre.visible {
+  visibility: visible;
+  translate: 0;
+}
+
+.boutons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.barre button {
+  border-color: #8d705d;
+  color: #fff;
+}
+
+.barre button:hover {
+  background: rgb(255 255 255 / 0.09);
+}
+
+.barre .fort,
+.barre .fort:hover {
+  border-color: var(--petale);
+  background: var(--petale);
+  color: var(--brun);
+}
+
+.barre :focus-visible {
+  outline-color: #fff;
+}
+
+.insiste {
+  animation: insister 0.4s;
+}
+
+@keyframes insister {
+  25%,
+  75% {
+    translate: -6px;
+  }
+  50% {
+    translate: 6px;
+  }
+}
+
+.voix {
+  position: fixed;
+  inset: auto 1.25rem 5rem auto;
+  z-index: 3;
+  max-width: min(26rem, calc(100vw - 2.5rem));
+}
+
+.voix p {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border-radius: 10px;
+  background: var(--encre);
+  color: var(--fond);
+  box-shadow: var(--ombre);
+  overflow-wrap: anywhere;
+}
+
+.voix .rate {
+  background: var(--danger);
+}
+
+.voix a {
+  flex: none;
+  color: inherit;
+}
+
+.voix .croix {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.voix .croix:hover {
+  background: rgb(128 128 128 / 0.35);
+}
+
+/* --------------------------------------------------------- Petits écrans */
+
+@media (max-width: 52rem) {
+  .porte {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .affiche {
+    padding-block: 1.5rem;
+  }
+
+  .affiche img {
+    width: 9rem;
+  }
+
+  .entree {
+    align-content: start;
+    padding-block: 2.5rem;
+  }
+
+  body:has(> .rail) {
+    display: block;
+  }
+
+  .rail {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    height: auto;
+    padding: 0.75rem 0 0;
+    overflow: visible;
+  }
+
+  .marque img {
+    width: 44px;
+    height: 44px;
+  }
+
+  .marque {
+    padding-inline: 1.25rem 0;
+  }
+
+  .moi {
+    display: block;
+    grid-area: 1 / 2;
+    margin: 0;
+    padding: 0 1.25rem 0 0;
+  }
+
+  .moi > :not(button) {
+    display: none;
+  }
+
+  /* Les pages défilent sous le pouce, et la bande reste en haut. */
+  .rail nav {
+    position: sticky;
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 0;
+    margin: 0.5rem 0 0;
+    padding: 0.25rem 1rem 0.75rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rail ul {
+    display: flex;
+  }
+
+  .rail nav a {
+    white-space: nowrap;
+  }
+
+  h1 {
+    font-size: 1.625rem;
+  }
+
+  .recit {
+    font-size: 1.1875rem;
+  }
+
+  #page {
+    padding-block-start: 2rem;
+  }
+
+  .partie {
+    grid-template-columns: 1fr;
+  }
+
+  .barre {
+    inset-inline-start: 0;
+  }
+
+  .voix {
+    inset-block-end: 7rem;
+  }
+
+  /* Un tableau ne tient pas sur un téléphone : on garde l'essentiel. */
+  .membres thead,
+  .membres td:nth-child(n + 2) {
+    display: none;
+  }
+
+  .salons thead {
+    display: none;
+  }
+
+  .salons tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.5rem;
+    border-block-end: 1px solid var(--filet);
+  }
+
+  .salons :is(td, th) {
+    padding-inline-end: 0;
+    border: 0;
+  }
+
+  .salons .categorie {
+    grid-column: 1 / -1;
+  }
+
+  .salons td.chiffre {
+    display: none;
+  }
+
+  .salons select {
+    max-width: 8rem;
+  }
+
+  .salons td:last-child button {
+    min-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

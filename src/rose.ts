@@ -5,13 +5,13 @@ import {
   ActivityType,
   ApplicationFlags,
   ApplicationFlagsBitField,
-  type ChatInputCommandInteraction,
   Client,
   type ClientOptions,
   Events,
   GatewayIntentBits,
   type Guild,
   type Interaction,
+  type Message,
   MessageFlags,
   Partials,
   REST,
@@ -21,57 +21,34 @@ import {
   Routes,
 } from 'discord.js';
 import { accepterRegles, accueillir, choisirRoles } from './accueil.ts';
-import type { Cerveau } from './cerveau.ts';
+import { publierDues } from './annonces.ts';
 import * as communaute from './commandes/communaute.ts';
 import * as modele from './commandes/modele.ts';
-import * as moderation from './commandes/moderation.ts';
+import { clore } from './commandes/ticket.ts';
+import { enregistrerCommandes, executerCommande, type Outils } from './commandes/toutes.ts';
 import { confirmerAge, ecouter, oublierAge } from './conversation.ts';
+import { corriger, garder, surveillerArrivee } from './garde.ts';
 import { actualiserRegles } from './installation.ts';
+import { suivreEquipe, suivreMessage } from './journal.ts';
+import { tousLesMembres } from './membres.ts';
 import type { Memoire } from './memoire.ts';
+import { publierNouvelles } from './nouvelles.ts';
 import { expliquer, journaliser } from './serveur.ts';
-
-/* --------------------------------------------------------------- Commandes */
+import { compterUn } from './statistiques.ts';
 
 const LOGO = fileURLToPath(new URL('../images/rose.png', import.meta.url));
 
-type Executer = (interaction: ChatInputCommandInteraction<'cached'>, memoire: Memoire) => Promise<void>;
-
-const COMMANDES = new Map<string, Executer>([
-  ['modele', modele.executer],
-  ['roles', communaute.executerRoles],
-  ['projet', communaute.executerProjet],
-  ['annonce', communaute.executerAnnonce],
-  ...moderation.definitions.map((d) => [d.name, moderation.executer] as const),
-]);
-
-export const DEFINITIONS = [
-  modele.definition,
-  communaute.definitionAide,
-  communaute.definitionRoles,
-  communaute.definitionProjet,
-  communaute.definitionAnnonce,
-  communaute.definitionSignaler,
-  ...moderation.definitions,
-].map((definition) => definition.toJSON());
-
-async function enregistrerCommandes(serveur: Guild): Promise<void> {
-  await serveur.commands.set(DEFINITIONS);
-  console.log(`Prête sur « ${serveur.name} ».`);
-}
-
 /* -------------------------------------------------------------- Aiguillage */
 
-async function traiter(interaction: Interaction, memoire: Memoire, cerveau?: Cerveau): Promise<void> {
+async function traiter(interaction: Interaction, outils: Outils): Promise<void> {
+  const { memoire, cerveau } = outils;
   // Ce bouton existe aussi en privé.
   if (interaction.isButton() && interaction.customId.startsWith('gemini:')) {
     const [, choix = '', personne = ''] = interaction.customId.split(':');
     return confirmerAge(interaction, memoire, cerveau, choix, personne);
   }
   if (!interaction.inCachedGuild()) return;
-  if (interaction.isChatInputCommand()) {
-    if (interaction.commandName === 'aide') return communaute.executerAide(interaction, !!cerveau);
-    return COMMANDES.get(interaction.commandName)?.(interaction, memoire);
-  }
+  if (interaction.isChatInputCommand()) return executerCommande(interaction, outils);
   if (interaction.isMessageContextMenuCommand()) return communaute.ouvrirSignalement(interaction);
 
   if (!interaction.isMessageComponent() && !interaction.isModalSubmit()) return;
@@ -87,6 +64,8 @@ async function traiter(interaction: Interaction, memoire: Memoire, cerveau?: Cer
       return action === 'installer' ? modele.confirmer(interaction, memoire) : modele.annuler(interaction);
     }
     if (sujet === 'projet') return communaute.retirerProjet(interaction, memoire, action === 'retirer' ? suite : '');
+    if (sujet === 'garde') return corriger(interaction, memoire, action, suite);
+    if (sujet === 'ticket') return clore(interaction, memoire);
   }
 }
 
@@ -103,13 +82,30 @@ async function avouerErreur(interaction: Interaction, erreur: unknown): Promise<
   }
 }
 
+async function recevoir(message: Message, { memoire, cerveau }: Outils): Promise<void> {
+  if (message.inGuild() && !message.author.bot && !message.system) {
+    const { channel } = message;
+    compterUn(message.guild.id, memoire, 'messages', channel.isThread() ? (channel.parentId ?? channel.id) : channel.id);
+  }
+  // Un message que Rose vient de retirer n'attend pas de réponse.
+  if (!(await garder(message, memoire))) await ecouter(message, memoire, cerveau);
+}
+
 /* ------------------------------------------------------------------ Client */
 
-export function creerRose(memoire: Memoire, cerveau?: Cerveau, options: Partial<ClientOptions> = {}): Client {
+/** Les annonces programmées partent avec une demi-minute de retard au plus. */
+const AGENDA = 30_000;
+/** GitHub accepte 60 questions par heure, partagées avec la liste des projets. */
+const NOUVELLES = 5 * 60_000;
+
+export function creerRose(outils: Outils, options: Partial<ClientOptions> = {}): Client {
+  const { memoire } = outils;
   const rose = new Client({
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildMembers,
+      // Le journal d'audit : ce que l'équipe fait sans passer par Rose.
+      GatewayIntentBits.GuildModeration,
       GatewayIntentBits.GuildMessages,
       GatewayIntentBits.MessageContent,
       GatewayIntentBits.DirectMessages,
@@ -134,27 +130,48 @@ export function creerRose(memoire: Memoire, cerveau?: Cerveau, options: Partial<
       console.log(`Elle n'est encore sur aucun serveur. Lien pour l'inviter :\n${modele.lienInvitation(client)}`);
     }
     for (const serveur of client.guilds.cache.values()) {
-      surveiller('Commandes', enregistrerCommandes(serveur));
+      surveiller('Commandes', preparer(serveur));
       surveiller('Règles', actualiserRegles(serveur, memoire));
     }
+    const chaque = (delai: number, quoi: string, faire: (serveur: Guild, memoire: Memoire) => Promise<void>) =>
+      setInterval(() => {
+        if (client.isReady()) for (const serveur of client.guilds.cache.values()) surveiller(quoi, faire(serveur, memoire));
+      }, delai).unref();
+    chaque(AGENDA, 'Annonces', publierDues);
+    chaque(NOUVELLES, 'Nouvelles', publierNouvelles);
     if (!client.user.avatar) surveiller('Photo de profil', client.user.setAvatar(LOGO));
   });
-  rose.on(Events.GuildCreate, (serveur) => surveiller('Commandes', enregistrerCommandes(serveur)));
+  const preparer = async (serveur: Guild) => {
+    await enregistrerCommandes(serveur, memoire);
+    await tousLesMembres(serveur);
+    console.log(`Prête sur « ${serveur.name} ».`);
+  };
+  rose.on(Events.GuildCreate, (serveur) => surveiller('Commandes', preparer(serveur)));
 
-  rose.on(Events.GuildMemberAdd, (membre) => surveiller('Accueil', accueillir(membre, memoire)));
+  rose.on(Events.GuildMemberAdd, (membre) => {
+    if (!membre.user.bot) compterUn(membre.guild.id, memoire, 'arrivees');
+    surveiller('Accueil', accueillir(membre, memoire));
+    surveiller('Arrivées', surveillerArrivee(membre, memoire));
+  });
   rose.on(Events.GuildMemberRemove, (membre) => {
     if (membre.user.bot) return;
+    compterUn(membre.guild.id, memoire, 'departs');
     oublierAge(membre.guild.id, memoire, membre.id);
     surveiller(
       'Départ',
       journaliser(membre.guild, memoire, { description: `${membre} (${membre.user.username}) a quitté le serveur.` }),
     );
   });
-  rose.on(Events.MessageCreate, (message) => surveiller('Conversation', ecouter(message, memoire, cerveau)));
+  rose.on(Events.MessageCreate, (message) => surveiller('Message', recevoir(message, outils)));
+  rose.on(Events.MessageDelete, (message) => surveiller('Journal', suivreMessage(message, memoire)));
+  rose.on(Events.MessageUpdate, (avant, apres) => surveiller('Journal', suivreMessage(avant, memoire, apres)));
+  rose.on(Events.GuildAuditLogEntryCreate, (entree, serveur) =>
+    surveiller('Journal', suivreEquipe(entree, serveur, memoire)),
+  );
   rose.on(Events.InteractionCreate, (interaction) =>
     surveiller(
       'Réponse',
-      traiter(interaction, memoire, cerveau).catch((erreur: unknown) => avouerErreur(interaction, erreur)),
+      traiter(interaction, outils).catch((erreur: unknown) => avouerErreur(interaction, erreur)),
     ),
   );
   rose.on(Events.Error, (erreur) => console.error('Connexion :', erreur));

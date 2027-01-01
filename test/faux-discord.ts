@@ -16,6 +16,7 @@ import type { Cerveau } from '../src/cerveau.ts';
 import { Memoire } from '../src/memoire.ts';
 import { PERMISSIONS_ROSE } from '../src/modele.ts';
 import { creerRose, preparerApplication } from '../src/rose.ts';
+import type { Tableau } from '../src/web/tableau.ts';
 
 // biome-ignore lint: les objets de l'API sont volontairement libres ici.
 export type Json = Record<string, any>;
@@ -103,6 +104,9 @@ export class FauxDiscord {
   commandes: Json[] = [];
   protections: Json[] = [];
   modeles: Json[] = [];
+  invitations: Json[] = [];
+  /** Jusqu'à quand les invitations sont en pause. */
+  pause: string | null = null;
   appels: string[] = [];
   /** Le salon depuis lequel les gens tapent leurs commandes. */
   ici?: string;
@@ -118,6 +122,7 @@ export class FauxDiscord {
   #prise?: WebSocket;
   #numero = 0;
   #port = 0;
+  #listee = 0;
 
   constructor(options: Options = {}) {
     this.#positionsEgales = options.positionsEgales ?? false;
@@ -199,8 +204,9 @@ export class FauxDiscord {
     return salon;
   }
 
-  ajouterMembre(nom: string, roles: string[] = []): Json {
-    const membre = this.#membre({ id: identifiant(), username: nom, discriminator: '0', global_name: nom, avatar: null }, roles);
+  /** Un compte Discord créé il y a longtemps, sauf si `age` (en jours) dit autre chose. */
+  ajouterMembre(nom: string, roles: string[] = [], age = 400): Json {
+    const membre = this.#membre({ id: identifiant(Date.now() - age * 86_400_000), username: nom, discriminator: '0', global_name: nom, avatar: null }, roles);
     this.membres.set(membre.user.id, membre);
     return membre;
   }
@@ -404,8 +410,8 @@ export class FauxDiscord {
     return message;
   }
 
-  arriver(nom: string): Json {
-    const membre = this.ajouterMembre(nom);
+  arriver(nom: string, age?: number): Json {
+    const membre = this.ajouterMembre(nom, [], age);
     this.#diffuser('GUILD_MEMBER_ADD', { guild_id: this.guilde, ...membre });
     return membre;
   }
@@ -416,9 +422,27 @@ export class FauxDiscord {
     this.#diffuser('GUILD_MEMBER_REMOVE', { guild_id: this.guilde, user });
   }
 
+  /** Quelqu'un agit sur le serveur sans passer par Rose : Discord l'écrit dans son journal d'audit. */
+  auditer(action_type: number, par: string, target_id: string, plus: Json = {}): void {
+    this.#diffuser('GUILD_AUDIT_LOG_ENTRY_CREATE', { id: identifiant(), guild_id: this.guilde, user_id: par, target_id, action_type, ...plus });
+  }
+
+  /** Supprime un message, comme son auteur peut le faire. */
+  effacer(message: Json): void {
+    const liste = this.messages.get(message.channel_id)!;
+    this.messages.set(message.channel_id, liste.filter((m) => m.id !== message.id));
+    this.#diffuser('MESSAGE_DELETE', { id: message.id, channel_id: message.channel_id, guild_id: this.guilde });
+  }
+
   donner(personne: string, nomRole: string): void {
     const membre = this.membres.get(personne)!;
     membre.roles.push(this.role(nomRole).id);
+    this.#diffuser('GUILD_MEMBER_UPDATE', { guild_id: this.guilde, ...membre });
+  }
+
+  retirer(personne: string, nomRole: string): void {
+    const membre = this.membres.get(personne)!;
+    membre.roles = membre.roles.filter((id: string) => id !== this.role(nomRole).id);
     this.#diffuser('GUILD_MEMBER_UPDATE', { guild_id: this.guilde, ...membre });
   }
 
@@ -485,6 +509,11 @@ export class FauxDiscord {
     prise.on('message', (brut) => {
       const { op, d } = JSON.parse(String(brut));
       if (op === 1) prise.send(JSON.stringify({ op: 11 }));
+      if (op === 8) {
+        assert.ok(Date.now() - this.#listee >= 30_000, 'la liste complète des membres ne se demande pas deux fois en 30 secondes');
+        this.#listee = Date.now();
+        this.#diffuser('GUILD_MEMBERS_CHUNK', { guild_id: this.guilde, members: [...this.membres.values()], chunk_index: 0, chunk_count: 1, nonce: d.nonce });
+      }
       if (op !== 2) return;
       const interdit =
         ((d.intents & INTENT_MEMBRES) !== 0 && !(this.application.flags & ((1 << 14) | (1 << 15)))) ||
@@ -593,7 +622,7 @@ export class FauxDiscord {
 
   #repondre(methode: string, chemin: string, corps: Json, recherche: URLSearchParams): unknown {
     const [, zone, a, b, c, d, e] = chemin.split('/');
-    const quoi = `${methode} ${zone}/${[b, d].filter(Boolean).join('/')}`;
+    const quoi = `${methode} ${zone}/${[b, b === 'auto-moderation' ? '' : d].filter(Boolean).join('/')}`;
 
     if (zone === 'fichiers') return Buffer.alloc(64, 1);
     if (zone === 'gateway') {
@@ -603,6 +632,9 @@ export class FauxDiscord {
     if (zone === 'webhooks') return this.#completer(b!, methode, corps);
     if (zone === 'users' && b === 'channels') {
       return { id: this.#conversation(corps.recipient_id), type: 1, recipients: [this.#personne(corps.recipient_id)] };
+    }
+    if (zone === 'users' && methode === 'GET' && a !== '@me') {
+      return this.bannis.get(a!)?.user ?? this.membres.get(a!)?.user ?? refuser(inconnu('User', 10013));
     }
     if (zone === 'users' && a === '@me') {
       assert.match(corps.avatar.slice(0, 30), /^data:image\/\w+;base64,/);
@@ -630,7 +662,7 @@ export class FauxDiscord {
     throw new Refus(404, 0, `route absente : ${methode} ${chemin}`);
   }
 
-  #serveurApi(quoi: string, [cible, , objet]: (string | undefined)[], corps: Json): unknown {
+  #serveurApi(quoi: string, [cible, sous, objet]: (string | undefined)[], corps: Json): unknown {
     const siens = this.droitsServeur(this.rose.id);
     switch (quoi) {
       case 'POST guilds/roles': {
@@ -698,8 +730,19 @@ export class FauxDiscord {
         this.partir(cible!);
         return undefined;
       }
+      case 'PUT guilds/incident-actions': {
+        this.#exiger(P.ManageGuild);
+        const fin = corps.invites_disabled_until;
+        assert.ok(!fin || Date.parse(fin) - Date.now() <= 24 * 3600_000, 'pause de plus de 24 heures');
+        this.pause = fin ?? null;
+        return { invites_disabled_until: this.pause, dms_disabled_until: null };
+      }
+      case 'GET guilds/invites':
+        this.#exiger(P.ManageGuild);
+        return this.invitations;
       case 'GET guilds/bans': {
         this.#exiger(P.BanMembers);
+        if (!cible) return [...this.bannis.values()];
         const ban = this.bannis.get(cible!);
         if (!ban) throw inconnu('Ban', 10026);
         return ban;
@@ -739,6 +782,16 @@ export class FauxDiscord {
       case 'GET guilds/auto-moderation':
         this.#exiger(P.ManageGuild);
         return this.protections;
+      case 'PATCH guilds/auto-moderation': {
+        this.#exiger(P.ManageGuild);
+        const regle = this.protections.find((r) => r.id === sous) ?? refuser(inconnu('Auto Moderation Rule', 10066));
+        verifierMots(corps);
+        return Object.assign(regle, corps);
+      }
+      case 'DELETE guilds/auto-moderation':
+        this.#exiger(P.ManageGuild);
+        this.protections = this.protections.filter((r) => r.id !== sous);
+        return undefined;
       case 'POST guilds/auto-moderation': {
         this.#exiger(P.ManageGuild);
         longueur(corps.name, 1, 100, 'nom de la règle');
@@ -750,6 +803,8 @@ export class FauxDiscord {
           if (action.type === 2) assert.ok(this.salons.has(action.metadata.channel_id), 'salon des alertes inconnu');
           assert.ok(action.type !== 3 || [1, 5].includes(corps.trigger_type), 'sourdine refusée pour ce type');
         }
+        verifierMots(corps);
+        assert.ok(corps.trigger_type !== 1 || this.protections.filter((r) => r.trigger_type === 1).length < 6, 'plus de 6 règles de mots-clés');
         const regle = { id: identifiant(), guild_id: this.guilde, creator_id: this.rose.id, exempt_roles: [], exempt_channels: [], trigger_metadata: {}, ...corps };
         this.protections.push(regle);
         return regle;
@@ -813,6 +868,53 @@ export class FauxDiscord {
       this.salons.delete(id);
       this.#diffuser('THREAD_DELETE', { id, guild_id: this.guilde, parent_id: salon.parent_id, type: 11 });
       return salon;
+    }
+    if (methode === 'GET' && !b) return salon;
+    if (methode === 'PATCH' && !b) {
+      const fil = [11, 12].includes(salon.type);
+      if (!contient(siens, fil ? P.ManageThreads : P.ManageChannels)) throw permission();
+      const { archived, locked, rate_limit_per_user } = corps;
+      if (fil) Object.assign(salon.thread_metadata, { ...(archived === undefined ? {} : { archived }), ...(locked === undefined ? {} : { locked }) });
+      if (rate_limit_per_user !== undefined) {
+        assert.ok(rate_limit_per_user >= 0 && rate_limit_per_user <= 21_600, 'attente de plus de 6 heures');
+        salon.rate_limit_per_user = rate_limit_per_user;
+      }
+      this.#diffuser(fil ? 'THREAD_UPDATE' : 'CHANNEL_UPDATE', salon);
+      return salon;
+    }
+    if (b === 'permissions') {
+      if (!contient(siens, P.ManageRoles)) throw permission();
+      salon.permission_overwrites = salon.permission_overwrites.filter((r: Json) => r.id !== c);
+      if (methode === 'PUT') {
+        assert.ok(corps.type === 0 ? this.roles.has(c!) : this.membres.has(c!), `droits pour un inconnu : ${c}`);
+        const touches = BigInt(corps.allow ?? 0) | BigInt(corps.deny ?? 0);
+        if (!contient(this.droitsServeur(this.rose.id), touches)) throw permission();
+        salon.permission_overwrites.push({ id: c, type: corps.type, allow: String(corps.allow ?? 0), deny: String(corps.deny ?? 0) });
+      }
+      this.#diffuser('CHANNEL_UPDATE', salon);
+      return undefined;
+    }
+    if (methode === 'POST' && b === 'threads') {
+      assert.equal(corps.type, 12, 'fil privé attendu');
+      if (!contient(siens, P.CreatePrivateThreads)) throw permission();
+      longueur(corps.name, 1, 100, 'nom du fil');
+      const fil = this.ajouterSalon(corps.name, 12, {
+        parent_id: id,
+        parent_message: true,
+        owner_id: this.rose.id,
+        participants: [this.rose.id],
+        message_count: 0,
+        member_count: 1,
+        total_message_sent: 0,
+        thread_metadata: { archived: false, auto_archive_duration: corps.auto_archive_duration, archive_timestamp: new Date().toISOString(), locked: false, invitable: corps.invitable },
+      });
+      this.#diffuser('THREAD_CREATE', fil);
+      return fil;
+    }
+    if (b === 'thread-members' && methode === 'PUT') {
+      assert.ok(contient(this.droits(c!, this.salons.get(salon.parent_id)!), P.ViewChannel), 'cette personne ne voit pas le salon du fil');
+      salon.participants.push(c);
+      return undefined;
     }
     if (b === 'typing') {
       this.ecrit.push(id);
@@ -969,6 +1071,12 @@ function longueur(texte: string, min: number, max: number, quoi: string): void {
   assert.ok(typeof texte === 'string' && texte.length >= min && texte.length <= max, `${quoi} : ${texte?.length} caractères, de ${min} à ${max} permis`);
 }
 
+function verifierMots({ trigger_metadata }: Json): void {
+  const { keyword_filter = [], allow_list = [] } = trigger_metadata ?? {};
+  assert.ok(keyword_filter.length <= 1000 && allow_list.length <= 100, 'trop de mots');
+  for (const mot of [...keyword_filter, ...allow_list]) longueur(mot, 1, 60, 'mot interdit');
+}
+
 function verifierMessage(corps: Json): void {
   if (corps.content) longueur(corps.content, 1, 2000, 'message');
   let total = 0;
@@ -991,7 +1099,8 @@ function verifierMessage(corps: Json): void {
     assert.equal(ligne.type, 1);
     assert.ok(ligne.components.length >= 1 && ligne.components.length <= 5, 'de 1 à 5 boutons par ligne');
     for (const element of ligne.components) {
-      longueur(element.custom_id, 1, 100, 'custom_id');
+      if (element.style === 5) assert.match(element.url, /^https:\/\/[^/]+\.[^/]+\//, 'Discord refuse un bouton vers une adresse locale');
+      else longueur(element.custom_id, 1, 100, 'custom_id');
       if (element.type === 2) longueur(element.label, 1, 80, 'bouton');
       if (element.type === 3) {
         assert.ok(element.options.length >= 1 && element.options.length <= 25, 'de 1 à 25 choix');
@@ -1058,11 +1167,17 @@ export interface Essai {
   fermer: () => Promise<void>;
 }
 
-export async function lancer(faux: FauxDiscord, cerveau?: Cerveau, dossier = mkdtempSync(join(tmpdir(), 'rose-'))): Promise<Essai> {
+export async function lancer(
+  faux: FauxDiscord,
+  cerveau?: Cerveau,
+  dossier = mkdtempSync(join(tmpdir(), 'rose-')),
+  construire?: (memoire: Memoire) => Tableau,
+): Promise<Essai> {
   await faux.ouvrir();
   const memoire = new Memoire(dossier);
   await preparerApplication(faux.jeton, { api: faux.adresse });
-  const rose = creerRose(memoire, cerveau, { rest: { api: faux.adresse } });
+  const tableau = construire?.(memoire);
+  const rose = creerRose({ memoire, cerveau, tableau }, { rest: { api: faux.adresse } });
   await rose.login(faux.jeton);
   await jusqua(() => faux.commandes.length, 'les commandes de Rose');
   return {
@@ -1071,6 +1186,7 @@ export async function lancer(faux: FauxDiscord, cerveau?: Cerveau, dossier = mkd
     memoire,
     dossier,
     fermer: async () => {
+      await tableau?.fermer();
       await rose.destroy();
       await faux.fermer();
       rmSync(dossier, { recursive: true, force: true });
